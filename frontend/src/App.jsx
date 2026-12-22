@@ -5,6 +5,7 @@ import Prescriptions from './components/Prescriptions'
 import Inventory from './components/Inventory'
 import Suppliers from './components/Suppliers'
 import Reports from "./pages/Reports";
+import SettingsPage from "./pages/Settings";
 import { useState } from 'react'
 import {
   LayoutDashboard, Pill, ShoppingCart, Users, FileText,
@@ -892,6 +893,8 @@ export default function App() {
   <Suppliers />
 ) : active === 'Reports' ? (
   <Reports />
+) : active === "Settings" ? (
+  <SettingsPage />
 ) : (
   <PlaceholderPage page={active} />
 )}
