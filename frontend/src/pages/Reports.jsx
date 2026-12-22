@@ -1,5 +1,6 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import api from "../services/api";
 import {
   FileBarChart,
   Download,
@@ -7,9 +8,7 @@ import {
   IndianRupee,
   ShoppingCart,
   Package,
-  CalendarDays,
   ArrowUpRight,
-  ArrowDownRight,
   FileSpreadsheet,
   Pill,
   AlertTriangle,
@@ -23,73 +22,53 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  BarChart,
-  Bar,
   PieChart,
   Pie,
   Cell,
 } from "recharts";
 
-const monthlyData = [
-  { month: "Jan", revenue: 32000, orders: 120 },
-  { month: "Feb", revenue: 42000, orders: 145 },
-  { month: "Mar", revenue: 38000, orders: 130 },
-  { month: "Apr", revenue: 51000, orders: 175 },
-  { month: "May", revenue: 47000, orders: 160 },
-  { month: "Jun", revenue: 62000, orders: 195 },
-  { month: "Jul", revenue: 55000, orders: 180 },
-  { month: "Aug", revenue: 68000, orders: 220 },
-  { month: "Sep", revenue: 59000, orders: 190 },
-  { month: "Oct", revenue: 74000, orders: 245 },
-  { month: "Nov", revenue: 81000, orders: 270 },
-  { month: "Dec", revenue: 87450, orders: 295 },
-];
-
-const sales = [
-  { id: "INV-1024", customer: "Ramesh Kumar", medicine: "Crocin 650", amount: 230, date: "2026-12-22", status: "Completed" },
-  { id: "INV-1023", customer: "Priya Sharma", medicine: "Dolo 650", amount: 180, date: "2026-12-21", status: "Completed" },
-  { id: "INV-1022", customer: "Arun Kumar", medicine: "Calpol 650", amount: 260, date: "2026-12-20", status: "Pending" },
-  { id: "INV-1021", customer: "Divya S", medicine: "ORS Powder", amount: 140, date: "2026-12-19", status: "Completed" },
-  { id: "INV-1020", customer: "Karthik R", medicine: "Azithromycin", amount: 320, date: "2026-12-18", status: "Completed" },
-];
-
-const medicines = [
-  { name: "Crocin 650", sold: 450, revenue: 56250 },
-  { name: "Dolo 650", sold: 380, revenue: 41800 },
-  { name: "Calpol 650", sold: 320, revenue: 31360 },
-  { name: "ORS Powder", sold: 290, revenue: 10150 },
-  { name: "Azithromycin", sold: 210, revenue: 42000 },
-];
-
-const inventory = [
-  { name: "In Stock", value: 220, color: "#10b981" },
-  { name: "Low Stock", value: 12, color: "#f59e0b" },
-  { name: "Out of Stock", value: 16, color: "#ef4444" },
-];
-
 const money = (value) =>
   "₹" + Number(value).toLocaleString("en-IN");
 
 export default function Reports() {
-  const [period, setPeriod] = useState("12 Months");
+  const [period, setPeriod] = useState("12m");
   const [activeTab, setActiveTab] = useState("Sales");
+  const [report, setReport] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const filteredData = useMemo(() => {
-    if (period === "7 Days") return monthlyData.slice(-1);
-    if (period === "30 Days") return monthlyData.slice(-2);
-    if (period === "90 Days") return monthlyData.slice(-3);
-    return monthlyData;
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+
+    api.get("/reports", { params: { period } })
+      .then(({ data }) => {
+        if (active) setReport(data.data);
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [period]);
 
-  const totalRevenue = filteredData.reduce(
-    (sum, item) => sum + item.revenue,
-    0
-  );
-
-  const totalOrders = filteredData.reduce(
-    (sum, item) => sum + item.orders,
-    0
-  );
+  const summary = report?.summary || {
+    revenue: 0,
+    orders: 0,
+    averageOrder: 0,
+    totalMedicines: 0,
+    lowStock: 0,
+  };
+  const trend = report?.trend || [];
+  const sales = report?.sales || [];
+  const medicines = report?.topMedicines || [];
+  const inventory = report?.inventory || [];
 
   const exportCSV = () => {
     const headers = ["Invoice", "Customer", "Medicine", "Amount", "Date", "Status"];
@@ -98,7 +77,7 @@ export default function Reports() {
       item.customer,
       item.medicine,
       item.amount,
-      item.date,
+      new Date(item.date).toISOString(),
       item.status,
     ]);
 
@@ -115,7 +94,7 @@ export default function Reports() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "pharmapro-sales-report.csv";
+    link.download = `pharmapro-sales-report-${period}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -123,32 +102,32 @@ export default function Reports() {
   const stats = [
     {
       title: "Total Revenue",
-      value: money(totalRevenue),
-      change: "+12.8%",
+      value: money(summary.revenue),
+      change: "Selected period",
       icon: IndianRupee,
       color: "blue",
       up: true,
     },
     {
       title: "Total Orders",
-      value: totalOrders.toLocaleString("en-IN"),
-      change: "+8.4%",
+      value: summary.orders.toLocaleString("en-IN"),
+      change: "Completed sales",
       icon: ShoppingCart,
       color: "violet",
       up: true,
     },
     {
       title: "Average Order",
-      value: money(totalOrders ? totalRevenue / totalOrders : 0),
-      change: "+4.2%",
+      value: money(summary.averageOrder),
+      change: "Per completed sale",
       icon: TrendingUp,
       color: "emerald",
       up: true,
     },
     {
       title: "Total Medicines",
-      value: "248",
-      change: "12 low stock",
+      value: summary.totalMedicines.toLocaleString("en-IN"),
+      change: `${summary.lowStock} low stock`,
       icon: Package,
       color: "orange",
       up: false,
@@ -181,10 +160,10 @@ export default function Reports() {
             onChange={(e) => setPeriod(e.target.value)}
             className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700 outline-none"
           >
-            <option>7 Days</option>
-            <option>30 Days</option>
-            <option>90 Days</option>
-            <option>12 Months</option>
+            <option value="7d">7 Days</option>
+            <option value="30d">30 Days</option>
+            <option value="90d">90 Days</option>
+            <option value="12m">12 Months</option>
           </select>
 
           <button
@@ -196,6 +175,18 @@ export default function Reports() {
           </button>
         </div>
       </div>
+
+      {error && (
+        <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          Could not load reports: {error}
+        </p>
+      )}
+
+      {loading && (
+        <p className="rounded-xl bg-white px-4 py-3 text-sm text-slate-500">
+          Loading report data…
+        </p>
+      )}
 
       {/* Summary cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -243,13 +234,13 @@ export default function Reports() {
               </p>
             </div>
             <span className="rounded-lg bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-600">
-              {period}
+              {period === "12m" ? "12 Months" : period === "90d" ? "90 Days" : period === "30d" ? "30 Days" : "7 Days"}
             </span>
           </div>
 
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={filteredData}>
+              <AreaChart data={trend}>
                 <defs>
                   <linearGradient id="revenueGradient" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="#2563eb" stopOpacity={0.25} />
@@ -257,7 +248,7 @@ export default function Reports() {
                   </linearGradient>
                 </defs>
                 <CartesianGrid stroke="#eef2f7" strokeDasharray="4 4" vertical={false} />
-                <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: "#94a3b8", fontSize: 12 }} />
+                <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "#94a3b8", fontSize: 12 }} />
                 <YAxis axisLine={false} tickLine={false} tick={{ fill: "#94a3b8", fontSize: 12 }} tickFormatter={(value) => `₹${value / 1000}k`} />
                 <Tooltip formatter={(value) => money(value)} />
                 <Area
@@ -298,7 +289,7 @@ export default function Reports() {
               </PieChart>
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-3xl font-bold text-slate-800">248</span>
+              <span className="text-3xl font-bold text-slate-800">{summary.totalMedicines}</span>
               <span className="text-xs text-slate-400">Medicines</span>
             </div>
           </div>
@@ -366,7 +357,7 @@ export default function Reports() {
                       <td className="py-4 font-semibold text-blue-600">{item.id}</td>
                       <td className="py-4 font-medium text-slate-700">{item.customer}</td>
                       <td className="py-4 text-slate-500">{item.medicine}</td>
-                      <td className="py-4 text-slate-500">{item.date}</td>
+                      <td className="py-4 text-slate-500">{new Date(item.date).toLocaleDateString()}</td>
                       <td className="py-4 font-bold text-slate-800">{money(item.amount)}</td>
                       <td className="py-4">
                         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
@@ -386,7 +377,7 @@ export default function Reports() {
 
           {activeTab === "Medicines" && (
             <div className="space-y-4">
-              {medicines.map((item, index) => (
+              {medicines.map((item) => (
                 <div key={item.name} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-4">
                   <div className="flex items-center gap-3">
                     <div className="rounded-xl bg-blue-100 p-3 text-blue-600">
@@ -423,7 +414,7 @@ export default function Reports() {
                     <div
                       className="h-full rounded-full"
                       style={{
-                        width: `${(item.value / 248) * 100}%`,
+                        width: `${summary.totalMedicines ? (item.value / summary.totalMedicines) * 100 : 0}%`,
                         backgroundColor: item.color,
                       }}
                     />
@@ -443,7 +434,7 @@ export default function Reports() {
             Report export available
           </p>
           <p className="mt-1 text-xs leading-5 text-blue-600">
-            Export the sales table as a CSV file to open in Microsoft Excel or Google Sheets.
+            Export the latest 100 completed sales in the selected period as a CSV file.
           </p>
         </div>
       </div>

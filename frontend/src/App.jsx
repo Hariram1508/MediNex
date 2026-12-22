@@ -6,7 +6,9 @@ import Inventory from './components/Inventory'
 import Suppliers from './components/Suppliers'
 import Reports from "./pages/Reports";
 import SettingsPage from "./pages/Settings";
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import api from './services/api'
+import Login from './pages/Login'
 import {
   LayoutDashboard, Pill, ShoppingCart, Users, FileText,
   Package, Truck, ChartNoAxesCombined, Settings, LogOut,
@@ -661,11 +663,74 @@ export default function App() {
   const [active, setActive] = useState('Dashboard')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [search, setSearch] = useState('')
+  const [admin, setAdmin] = useState(null)
+  const [authLoading, setAuthLoading] = useState(true)
+  const [loginLoading, setLoginLoading] = useState(false)
+  const [loginError, setLoginError] = useState('')
+
+  useEffect(() => {
+    const token = sessionStorage.getItem('accessToken')
+
+    if (!token) {
+      setAuthLoading(false)
+      return
+    }
+
+    api.get('/auth/me')
+      .then(({ data }) => setAdmin(data.data))
+      .catch(() => sessionStorage.removeItem('accessToken'))
+      .finally(() => setAuthLoading(false))
+  }, [])
+
+  useEffect(() => {
+    const expireSession = () => setAdmin(null)
+
+    window.addEventListener('auth:expired', expireSession)
+    return () => window.removeEventListener('auth:expired', expireSession)
+  }, [])
+
+  const handleLogin = async (credentials) => {
+    setLoginLoading(true)
+    setLoginError('')
+
+    try {
+      const { data } = await api.post('/auth/login', credentials)
+      sessionStorage.setItem('accessToken', data.data.token)
+      setAdmin(data.data.admin)
+    } catch (error) {
+      setLoginError(error.message)
+    } finally {
+      setLoginLoading(false)
+    }
+  }
+
+  const handleLogout = () => {
+    sessionStorage.removeItem('accessToken')
+    setAdmin(null)
+  }
 
   const navigate = (page) => {
     setActive(page)
     setSidebarOpen(false)
     setSearch('')
+  }
+
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#101d38] text-sm font-semibold text-white">
+        Checking administrator session…
+      </div>
+    )
+  }
+
+  if (!admin) {
+    return (
+      <Login
+        onSubmit={handleLogin}
+        error={loginError}
+        loading={loginLoading}
+      />
+    )
   }
 
   return (
@@ -765,7 +830,10 @@ export default function App() {
         {/* SIDEBAR FOOTER */}
         <div className="shrink-0 border-t border-white/10 p-4">
 
-          <button className="flex w-full items-center gap-4 rounded-xl px-4 py-3 text-sm font-semibold text-slate-300 hover:bg-white/10 hover:text-white">
+          <button
+            onClick={handleLogout}
+            className="flex w-full items-center gap-4 rounded-xl px-4 py-3 text-sm font-semibold text-slate-300 hover:bg-white/10 hover:text-white"
+          >
 
             <LogOut size={20} />
 
@@ -851,13 +919,13 @@ export default function App() {
             <div className="hidden items-center gap-3 sm:flex">
 
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 font-bold text-blue-700">
-                A
+                {admin.email.charAt(0).toUpperCase()}
               </div>
 
               <div className="hidden md:block">
 
                 <p className="text-sm font-bold text-slate-800">
-                  Admin
+                  {admin.email}
                 </p>
 
                 <p className="text-xs text-slate-400">
