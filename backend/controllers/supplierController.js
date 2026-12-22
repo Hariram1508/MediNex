@@ -1,5 +1,5 @@
 
-import Supplier from '../models/Supplier.js'
+import Supplier from '../models/supplier.js'
 
 export const getSuppliers = async (req, res, next) => {
   try {
