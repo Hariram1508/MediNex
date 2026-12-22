@@ -51,3 +51,7 @@ npm run build
 4. Open `http://localhost:8080`, or set `WEB_PORT` to choose another host port. Nginx serves the frontend and proxies `/api` to the backend. MongoDB is expected to be provided by the configured `MONGO_URI`.
 
 Use HTTPS at the public reverse proxy in production, restrict database network access, and rotate the JWT secret to invalidate active sessions.
+
+## Vercel frontend with Render backend
+
+For a Vercel deployment, set the Vercel project's root directory to `frontend` and configure `VITE_API_URL` as the Render backend URL followed by `/api` (for example, `https://your-backend.onrender.com/api`). This variable is read during the Vite build, so redeploy after changing it. In Render, set `CLIENT_URL` to the frontend's actual Vercel deployment origin.

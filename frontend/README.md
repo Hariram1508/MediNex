@@ -17,6 +17,14 @@ npm run dev
 
 Open <http://localhost:5173>. Vite proxies `/api` requests to `http://localhost:5000` in development. The API base URL defaults to `/api`; set `VITE_API_URL` at build time when the frontend must use a different API origin.
 
+## Vercel deployment
+
+Set the Vercel project root directory to `frontend` and add this environment variable in the project settings:
+
+- `VITE_API_URL` — the backend origin with `/api` appended, for example `https://your-backend.onrender.com/api`
+
+Vite embeds this value at build time, so redeploy after changing it. Do not use `API_URL`; Vite only exposes variables prefixed with `VITE_`. Set the backend's `CLIENT_URL` to the frontend's actual Vercel deployment origin (not the Vercel dashboard URL).
+
 ## Scripts
 
 - `npm run dev` — start the Vite development server
