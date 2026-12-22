@@ -147,6 +147,7 @@ const getStatus = (medicine) => {
 const money = (amount) =>
   `₹${Number(amount).toLocaleString('en-IN')}`
 
+
 const formatDate = (date) =>
   new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', {
     day: '2-digit',

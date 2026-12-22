@@ -4,6 +4,7 @@ import Patients from './components/Patients'
 import Prescriptions from './components/Prescriptions'
 import Inventory from './components/Inventory'
 import Suppliers from './components/Suppliers'
+import Reports from "./pages/Reports";
 import { useState } from 'react'
 import {
   LayoutDashboard, Pill, ShoppingCart, Users, FileText,
@@ -875,9 +876,6 @@ export default function App() {
         {/* PAGE CONTENT */}
         <div className="mx-auto max-w-[1700px] space-y-6 p-4 md:p-7">
 
-          
-       
-
 {active === 'Dashboard' ? (
   <Dashboard onNavigate={navigate} />
 ) : active === 'Medicines' ? (
@@ -892,6 +890,8 @@ export default function App() {
   <Inventory />
 ) : active === 'Suppliers' ? (
   <Suppliers />
+) : active === 'Reports' ? (
+  <Reports />
 ) : (
   <PlaceholderPage page={active} />
 )}
