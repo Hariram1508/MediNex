@@ -36,7 +36,7 @@ MediNex is a pharmacy administration app for managing medicines, stock, patients
 4. Open <http://localhost:5173>. During development, Vite proxies `/api` requests to the backend at `http://localhost:5000`.
 
 There is no public admin registration. Provision an admin account before signing in; see [DEPLOYMENT.md](./DEPLOYMENT.md#admin-authentication) for the secure PowerShell instructions. Admin passwords must be at least 12 characters.
-Email: admin@pharmapro.com
+Email: c
 Password: admin123-yv40UhZPCPBBfeUw
 ## Checks
 
