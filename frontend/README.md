@@ -1,16 +1,27 @@
-# React + Vite
+# PharmaPro Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React application for the MediNex pharmacy administration app. It provides the admin interface for medicines, inventory, patients, prescriptions, sales, suppliers, and reports.
 
-Currently, two official plugins are available:
+## Requirements
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Node.js 22 or newer and npm
+- The backend API running at `http://localhost:5000` for local development
 
-## React Compiler
+## Install and run
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```powershell
+Set-Location frontend
+npm ci
+npm run dev
+```
 
-## Expanding the ESLint configuration
+Open <http://localhost:5173>. Vite proxies `/api` requests to `http://localhost:5000` in development. The API base URL defaults to `/api`; set `VITE_API_URL` at build time when the frontend must use a different API origin.
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Scripts
+
+- `npm run dev` — start the Vite development server
+- `npm run lint` — run ESLint
+- `npm run build` — create the production bundle in `dist/`
+- `npm run preview` — preview the production bundle locally
+
+The admin access token is kept in browser session storage. See the repository's [DEPLOYMENT.md](../DEPLOYMENT.md) for authentication and deployment guidance.
