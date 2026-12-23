@@ -8,6 +8,8 @@ const saleSchema = new mongoose.Schema({
     ref: 'Patient',
     default: null
   },
+  customerName: { type: String, trim: true, default: '' },
+  customerPhone: { type: String, trim: true, default: '' },
   items: [{
     medicine: {
       type: mongoose.Schema.Types.ObjectId,
@@ -17,7 +19,8 @@ const saleSchema = new mongoose.Schema({
     name: { type: String, required: true },
     quantity: { type: Number, min: 1, required: true },
     price: { type: Number, min: 0, required: true },
-    total: { type: Number, min: 0, required: true }
+    total: { type: Number, min: 0, required: true },
+    taxRate: { type: Number, min: 0, max: 100, default: 0 }
   }],
   subtotal: { type: Number, min: 0, required: true },
   discount: { type: Number, min: 0, default: 0 },

@@ -1,27 +1,14 @@
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import api from '../services/api'
+import {
+  medicineFromApi, medicineToApi, movementFromApi
+} from '../services/records'
 import {
   Boxes, PackagePlus, PackageMinus, AlertTriangle, CalendarClock,
-  Search, Plus, X, Eye, Pencil, Trash2, Save, Clock,
-  CheckCircle2, Activity, ArrowUpRight, ArrowDownRight,
-  ClipboardList, Filter, Package, RefreshCw
+  Search, Plus, X, Eye, Pencil, Trash2, Save, Package,
+  CheckCircle2, ArrowUpRight, ArrowDownRight, ClipboardList
 } from 'lucide-react'
-
-const initialStock = [
-  { id: 'MED-001', name: 'Crocin 650', category: 'Tablet', batch: 'CRN2026A', supplier: 'ABC Pharma', quantity: 220, minimum: 50, unit: 'Strips', price: 32, expiry: '2027-06-15' },
-  { id: 'MED-002', name: 'Dolo 650', category: 'Tablet', batch: 'DOL2026B', supplier: 'MedPlus Distributors', quantity: 35, minimum: 50, unit: 'Strips', price: 28, expiry: '2027-03-20' },
-  { id: 'MED-003', name: 'Calpol 650', category: 'Tablet', batch: 'CAL2026C', supplier: 'ABC Pharma', quantity: 0, minimum: 30, unit: 'Strips', price: 30, expiry: '2027-01-10' },
-  { id: 'MED-004', name: 'ORS Powder', category: 'Powder', batch: 'ORS2026D', supplier: 'HealthCare Ltd', quantity: 120, minimum: 25, unit: 'Packets', price: 18, expiry: '2027-08-12' },
-  { id: 'MED-005', name: 'Cetirizine', category: 'Tablet', batch: 'CET2026E', supplier: 'MedPlus Distributors', quantity: 18, minimum: 40, unit: 'Strips', price: 15, expiry: '2027-02-18' },
-  { id: 'MED-006', name: 'Vitamin C', category: 'Supplement', batch: 'VTC2026F', supplier: 'Wellness Pharma', quantity: 85, minimum: 20, unit: 'Bottles', price: 95, expiry: '2026-12-28' },
-  { id: 'MED-007', name: 'Antiseptic Liquid', category: 'Liquid', batch: 'ANT2026G', supplier: 'HealthCare Ltd', quantity: 64, minimum: 15, unit: 'Bottles', price: 75, expiry: '2027-09-30' }
-]
-
-const initialHistory = [
-  { id: 'STK-1001', medicine: 'Crocin 650', type: 'Stock In', quantity: 100, date: '2026-12-18', note: 'Supplier delivery' },
-  { id: 'STK-1002', medicine: 'Dolo 650', type: 'Stock Out', quantity: 15, date: '2026-12-18', note: 'Sales adjustment' },
-  { id: 'STK-1003', medicine: 'ORS Powder', type: 'Stock In', quantity: 50, date: '2026-12-17', note: 'New shipment' }
-]
 
 const emptyForm = {
   name: '',
@@ -111,6 +98,7 @@ function MedicineModal({ medicine, onClose, onSave }) {
     <div>
       <label className="mb-1.5 block text-xs font-bold text-slate-600">{label}</label>
       <input type={type} value={form[key]} placeholder={placeholder}
+        readOnly={key === 'quantity' && Boolean(medicine)}
         onChange={e => update(key, type === 'number' ? Number(e.target.value) : e.target.value)}
         min={type === 'number' ? 0 : undefined} className={inputStyle} />
     </div>
@@ -258,8 +246,10 @@ function DetailModal({ medicine, onClose }) {
 }
 
 export default function Inventory() {
-  const [items, setItems] = useState(initialStock)
-  const [history, setHistory] = useState(initialHistory)
+  const [items, setItems] = useState([])
+  const [history, setHistory] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('All')
   const [modal, setModal] = useState(false)
@@ -269,20 +259,57 @@ export default function Inventory() {
   const [deleting, setDeleting] = useState(null)
   const [message, setMessage] = useState('')
 
-  const today = new Date()
-  const soonDate = new Date()
-  soonDate.setDate(today.getDate() + 90)
+  const loadInventory = async () => {
+    try {
+      const [medicinesResponse, movementsResponse] = await Promise.all([
+        api.get('/medicines'),
+        api.get('/inventory/movements')
+      ])
+      setItems(medicinesResponse.data.data.map(medicineFromApi))
+      setHistory(movementsResponse.data.data.map(movementFromApi))
+      setError('')
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setLoading(false)
+    }
+  }
 
-  const stats = useMemo(() => ({
-    total: items.length,
-    available: items.filter(x => x.quantity > x.minimum).length,
-    low: items.filter(x => x.quantity > 0 && x.quantity <= x.minimum).length,
-    out: items.filter(x => x.quantity <= 0).length,
-    expiring: items.filter(x => {
-      const expiry = new Date(`${x.expiry}T00:00:00`)
-      return expiry >= today && expiry <= soonDate
-    }).length
-  }), [items])
+  useEffect(() => {
+    let active = true
+    Promise.all([api.get('/medicines'), api.get('/inventory/movements')])
+      .then(([medicinesResponse, movementsResponse]) => {
+        if (!active) return
+        setItems(medicinesResponse.data.data.map(medicineFromApi))
+        setHistory(movementsResponse.data.data.map(movementFromApi))
+      })
+      .catch(requestError => {
+        if (active) setError(requestError.message)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const stats = useMemo(() => {
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    const soonDate = new Date(today)
+    soonDate.setDate(today.getDate() + 90)
+    return {
+      total: items.length,
+      available: items.filter(x => x.quantity > x.minimum).length,
+      low: items.filter(x => x.quantity > 0 && x.quantity <= x.minimum).length,
+      out: items.filter(x => x.quantity <= 0).length,
+      expiring: items.filter(x => {
+        const expiry = new Date(`${x.expiry}T00:00:00`)
+        return expiry >= today && expiry <= soonDate
+      }).length
+    }
+  }, [items])
 
   const filtered = useMemo(() => items.filter(item => {
     const term = search.toLowerCase()
@@ -296,41 +323,51 @@ export default function Inventory() {
     window.setTimeout(() => setMessage(''), 3500)
   }
 
-  const saveMedicine = form => {
-    if (editing) {
-      setItems(old => old.map(x => x.id === editing.id ? { ...x, ...form } : x))
-      notify('Medicine inventory details updated.')
-    } else {
-      const newItem = { ...form, id: `MED-${Date.now().toString().slice(-6)}` }
-      setItems(old => [newItem, ...old])
-      notify('Medicine added to inventory.')
+  const saveMedicine = async form => {
+    try {
+      const request = editing
+        ? api.put(`/medicines/${editing.id}`, medicineToApi(form))
+        : api.post('/medicines', medicineToApi(form))
+      const { data } = await request
+      const saved = medicineFromApi(data.data)
+      setItems(old => editing
+        ? old.map(item => item.id === saved.id ? saved : item)
+        : [saved, ...old])
+      setError('')
+      setModal(false)
+      setEditing(null)
+      notify(editing ? 'Medicine inventory details updated.' : 'Medicine added to inventory.')
+    } catch (requestError) {
+      setError(requestError.message)
     }
-    setModal(false)
-    setEditing(null)
   }
 
-  const saveMovement = (quantity, note) => {
+  const saveMovement = async (quantity, note) => {
     const { medicine, type } = movement
-    setItems(old => old.map(x => x.id === medicine.id
-      ? { ...x, quantity: type === 'Stock In' ? x.quantity + quantity : x.quantity - quantity }
-      : x
-    ))
-    setHistory(old => [{
-      id: `STK-${Date.now().toString().slice(-6)}`,
-      medicine: medicine.name,
-      type,
-      quantity,
-      date: new Date().toISOString().slice(0, 10),
-      note: note || 'No additional note'
-    }, ...old])
-    setMovement(null)
-    notify(`${type} recorded successfully.`)
+    try {
+      await api.post('/inventory/movement', {
+        medicineId: medicine.id,
+        type,
+        quantity,
+        note
+      })
+      await loadInventory()
+      setMovement(null)
+      notify(`${type} recorded successfully.`)
+    } catch (requestError) {
+      setError(requestError.message)
+    }
   }
 
-  const deleteMedicine = () => {
-    setItems(old => old.filter(x => x.id !== deleting.id))
-    setDeleting(null)
-    notify('Medicine removed from inventory.')
+  const deleteMedicine = async () => {
+    try {
+      await api.delete(`/medicines/${deleting.id}`)
+      setItems(old => old.filter(item => item.id !== deleting.id))
+      setDeleting(null)
+      notify('Medicine removed from inventory.')
+    } catch (requestError) {
+      setError(requestError.message)
+    }
   }
 
   return (
@@ -347,6 +384,9 @@ export default function Inventory() {
           <Plus size={18} /> Add Medicine
         </button>
       </div>
+
+      {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+      {loading && <p className="rounded-xl bg-white p-4 text-sm text-slate-500">Loading inventory…</p>}
 
       {message && (
         <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-700">

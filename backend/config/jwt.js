@@ -16,7 +16,11 @@ export const getJwtSecret = () => {
 }
 
 export const issueAccessToken = (admin) => jwt.sign(
-  { email: admin.email, role: admin.role },
+  {
+    email: admin.email,
+    role: admin.role,
+    tokenVersion: admin.tokenVersion || 0
+  },
   getJwtSecret(),
   {
     algorithm: 'HS256',

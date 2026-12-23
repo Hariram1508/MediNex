@@ -7,20 +7,23 @@ function Medicines() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const fetchMedicines = async () => {
-    try {
-      const response = await api.get('/medicines');
-      setMedicines(response.data);
-      setError('');
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load medicines');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    fetchMedicines();
+    let active = true;
+
+    api.get('/medicines')
+      .then((response) => {
+        if (active) setMedicines(response.data.data);
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message || 'Failed to load medicines');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   if (loading) return <p>Loading medicines...</p>;

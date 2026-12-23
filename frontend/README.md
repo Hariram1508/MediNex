@@ -2,6 +2,8 @@
 
 React application for the MediNex pharmacy administration app. It provides the admin interface for medicines, inventory, patients, prescriptions, sales, suppliers, and reports.
 
+All operational screens use the authenticated backend API; API credentials are held in browser session storage and are not persisted across browser sessions.
+
 ## Requirements
 
 - Node.js 22 or newer and npm
@@ -16,6 +18,8 @@ npm run dev
 ```
 
 Open <http://localhost:5173>. Vite proxies `/api` requests to `http://127.0.0.1:5000` in development. Leave `VITE_API_URL` unset or set it to `/api` for local development; set it to the full backend URL only for deployments where the backend allows the frontend origin.
+
+If port `5000` is already in use, set `PORT` in `backend/.env` and `VITE_API_PROXY_TARGET` in `frontend/.env.local` to the same backend origin, for example `http://127.0.0.1:5001`.
 
 ## Vercel deployment
 

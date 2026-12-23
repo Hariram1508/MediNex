@@ -1,56 +1,14 @@
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import api from '../services/api'
+import { medicineFromApi, saleFromApi } from '../services/records'
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, Pill,
   Receipt, IndianRupee, User, Phone, CreditCard,
   Banknote, Smartphone, CheckCircle2, X, Printer,
   History, CalendarDays, Package, Percent, ArrowRight,
-  RotateCcw, AlertCircle, FileText
+  RotateCcw, AlertCircle
 } from 'lucide-react'
-
-const initialProducts = [
-  { id: 1, name: 'Crocin 650', category: 'Pain Relief', price: 125, stock: 120, batch: 'CR65001', gst: 5 },
-  { id: 2, name: 'Dolo 650', category: 'Pain Relief', price: 110, stock: 95, batch: 'DL65002', gst: 5 },
-  { id: 3, name: 'Calpol 650', category: 'Fever', price: 98, stock: 72, batch: 'CL65003', gst: 5 },
-  { id: 4, name: 'ORS Powder', category: 'Healthcare', price: 35, stock: 48, batch: 'ORS004', gst: 5 },
-  { id: 5, name: 'Azithromycin 500', category: 'Antibiotics', price: 85, stock: 30, batch: 'AZ50005', gst: 5 },
-  { id: 6, name: 'Cetirizine 10mg', category: 'Allergy', price: 45, stock: 8, batch: 'CT1006', gst: 5 },
-  { id: 7, name: 'Vitamin C', category: 'Vitamins', price: 150, stock: 75, batch: 'VC007', gst: 5 },
-  { id: 8, name: 'Pantoprazole 40', category: 'Digestive', price: 65, stock: 18, batch: 'PT4008', gst: 5 },
-]
-
-const initialSales = [
-  {
-    id: 'INV-1024',
-    customer: 'Ramesh Kumar',
-    phone: '9876543210',
-    date: '2026-12-21',
-    total: 230,
-    payment: 'UPI',
-    status: 'Completed',
-    items: 2
-  },
-  {
-    id: 'INV-1023',
-    customer: 'Priya Sharma',
-    phone: '9876543211',
-    date: '2026-12-21',
-    total: 180,
-    payment: 'Cash',
-    status: 'Completed',
-    items: 2
-  },
-  {
-    id: 'INV-1022',
-    customer: 'Arun Kumar',
-    phone: '9876543212',
-    date: '2026-12-20',
-    total: 260,
-    payment: 'Card',
-    status: 'Completed',
-    items: 3
-  }
-]
 
 const money = (amount) =>
   `₹${Number(amount).toLocaleString('en-IN', {
@@ -214,10 +172,11 @@ function PlusIcon() {
 }
 
 export default function Sales() {
-  const [products, setProducts] = useState(initialProducts)
+  const [products, setProducts] = useState([])
   const [cart, setCart] = useState([])
-  const [sales, setSales] = useState(initialSales)
+  const [sales, setSales] = useState([])
 
+  const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('All')
   const [customer, setCustomer] = useState('')
@@ -228,6 +187,26 @@ export default function Sales() {
   const [historySearch, setHistorySearch] = useState('')
   const [invoice, setInvoice] = useState(null)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    Promise.all([api.get('/medicines'), api.get('/sales')])
+      .then(([medicinesResponse, salesResponse]) => {
+        if (!active) return
+        setProducts(medicinesResponse.data.data.map(medicineFromApi))
+        setSales(salesResponse.data.data.map(saleFromApi))
+      })
+      .catch(requestError => {
+        if (active) setError(requestError.message)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   const categories = [
     'All',
@@ -256,8 +235,6 @@ export default function Sales() {
     Math.max(0, Number(discount) || 0)
   )
 
-  // Demo calculation: 5% GST on the discounted subtotal.
-  // Configure actual product-wise GST rates before production use.
   const tax = cart.reduce((sum, item) => {
     const lineAmount = item.price * item.quantity
     const lineDiscount = subtotal > 0
@@ -338,7 +315,7 @@ export default function Sales() {
     setError('')
   }
 
-  const completeSale = () => {
+  const completeSale = async () => {
     if (cart.length === 0) {
       setError('Please add at least one medicine.')
       return
@@ -362,37 +339,34 @@ export default function Sales() {
       return
     }
 
-    const newInvoice = {
-      id: `INV-${Date.now().toString().slice(-7)}`,
-      customer: customer.trim(),
-      phone,
-      date: new Date().toISOString(),
-      payment,
-      cart: cart.map((item) => ({ ...item })),
-      subtotal,
-      discount: discountAmount,
-      tax,
-      total,
-      items: cart.reduce((sum, item) => sum + item.quantity, 0),
-      status: 'Completed'
-    }
-
-    setProducts((previous) =>
-      previous.map((product) => {
-        const sold = cart.find((item) => item.id === product.id)
+    try {
+      const { data } = await api.post('/sales', {
+        customerName: customer.trim(),
+        customerPhone: phone,
+        items: cart.map(item => ({
+          medicine: item.id,
+          quantity: item.quantity
+        })),
+        discount: discountAmount,
+        paymentMethod: payment
+      })
+      const savedSale = saleFromApi(data.data)
+      setProducts(previous => previous.map(product => {
+        const sold = cart.find(item => item.id === product.id)
         return sold
           ? { ...product, stock: product.stock - sold.quantity }
           : product
-      })
-    )
-
-    setSales((previous) => [newInvoice, ...previous])
-    setInvoice(newInvoice)
-    setCart([])
-    setCustomer('')
-    setPhone('')
-    setDiscount('0')
-    setError('')
+      }))
+      setSales(previous => [savedSale, ...previous])
+      setInvoice(savedSale)
+      setCart([])
+      setCustomer('')
+      setPhone('')
+      setDiscount('0')
+      setError('')
+    } catch (requestError) {
+      setError(requestError.message)
+    }
   }
 
   const filteredSales = sales.filter((sale) =>
@@ -457,6 +431,9 @@ export default function Sales() {
           {new Date().toLocaleDateString('en-IN')}
         </div>
       </div>
+
+      {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+      {loading && <p className="rounded-xl bg-white p-4 text-sm text-slate-500">Loading sales and inventory…</p>}
 
       {/* SUMMARY */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

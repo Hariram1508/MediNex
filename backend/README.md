@@ -5,7 +5,7 @@ Express API for the MediNex pharmacy administration app. It stores data in Mongo
 ## Requirements
 
 - Node.js 22 or newer and npm
-- MongoDB
+- MongoDB configured as a replica set; sales and stock movements use MongoDB transactions
 
 ## Configuration
 
@@ -34,11 +34,13 @@ npm run dev
 ```
 
 The API listens on port `5000` by default. Use `npm start` for the production start command.
+The database health endpoint is `GET /healthz`; it returns `503` until MongoDB is connected.
 
 ## Admin authentication
 
 - `POST /api/auth/login` authenticates an admin and returns an access token.
 - `GET /api/auth/me` returns the authenticated admin.
+- `POST /api/auth/change-password` changes the password and invalidates existing access tokens.
 - There is no public registration route.
 - Provision an admin using `npm run create-admin`; see [DEPLOYMENT.md](../DEPLOYMENT.md#admin-authentication) for the secure command.
 - Passwords must contain at least 12 characters and are stored as bcrypt hashes. Provisioning an email that already exists updates that account's password.

@@ -34,23 +34,25 @@ export default function Reports() {
   const [period, setPeriod] = useState("12m");
   const [activeTab, setActiveTab] = useState("Sales");
   const [report, setReport] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loadedPeriod, setLoadedPeriod] = useState(null);
   const [error, setError] = useState("");
+  const loading = loadedPeriod !== period;
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError("");
 
     api.get("/reports", { params: { period } })
       .then(({ data }) => {
-        if (active) setReport(data.data);
+        if (active) {
+          setReport(data.data);
+          setError("");
+        }
       })
       .catch((requestError) => {
         if (active) setError(requestError.message);
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setLoadedPeriod(period);
       });
 
     return () => {

@@ -19,9 +19,15 @@ export const authenticateAdmin = async (req, res, next) => {
       return unauthorized(res)
     }
 
-    const admin = await Admin.findById(payload.sub).select('_id email role').lean()
+    const admin = await Admin.findById(payload.sub)
+      .select('_id email role +tokenVersion')
+      .lean()
 
-    if (!admin || admin.role !== 'admin') {
+    if (
+      !admin ||
+      admin.role !== 'admin' ||
+      (payload.tokenVersion || 0) !== (admin.tokenVersion || 0)
+    ) {
       return unauthorized(res)
     }
 

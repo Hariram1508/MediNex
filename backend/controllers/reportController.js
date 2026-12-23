@@ -100,7 +100,7 @@ export const getReports = async (req, res, next) => {
         }
       ]),
       Sale.find(saleFilter)
-        .select('invoiceNumber patient items.name totalAmount status createdAt')
+        .select('invoiceNumber patient customerName items.name totalAmount status createdAt')
         .populate('patient', 'name')
         .sort({ createdAt: -1 })
         .limit(100)
@@ -144,7 +144,7 @@ export const getReports = async (req, res, next) => {
         ],
         sales: recentSales.map((sale) => ({
           id: sale.invoiceNumber,
-          customer: sale.patient?.name || 'Walk-in customer',
+          customer: sale.patient?.name || sale.customerName || 'Walk-in customer',
           medicine: sale.items.map((item) => item.name).join(', '),
           amount: sale.totalAmount,
           date: sale.createdAt,

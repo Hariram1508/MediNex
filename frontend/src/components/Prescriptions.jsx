@@ -1,88 +1,13 @@
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import api from '../services/api'
+import {
+  medicineFromApi, patientFromApi, prescriptionFromApi
+} from '../services/records'
 import {
   FileText, Plus, Search, Eye, Pencil, Trash2, X,
-  Printer, CalendarDays, User, Pill, Clock, CheckCircle2,
-  AlertCircle, ClipboardList, Activity, Filter, Save,
-  ChevronDown, Stethoscope, CalendarCheck, Download
+  Printer, User, Pill, Clock, CheckCircle2, AlertCircle, Save
 } from 'lucide-react'
-
-const demoPrescriptions = [
-  {
-    id: 'RX-1001',
-    patient: 'Ramesh Kumar',
-    patientId: 'PAT-1001',
-    doctor: 'Dr. Suresh',
-    date: '2026-12-15',
-    validUntil: '2026-12-25',
-    diagnosis: 'Fever and headache',
-    medicines: [
-      { name: 'Crocin 650', dosage: 'As prescribed', frequency: 'As directed', duration: '3 days', quantity: 6 }
-    ],
-    notes: 'Follow the prescribing doctor instructions.',
-    status: 'Pending'
-  },
-  {
-    id: 'RX-1002',
-    patient: 'Priya Sharma',
-    patientId: 'PAT-1002',
-    doctor: 'Dr. Meena',
-    date: '2026-12-16',
-    validUntil: '2026-12-26',
-    diagnosis: 'Seasonal allergy',
-    medicines: [
-      { name: 'Cetirizine', dosage: 'As prescribed', frequency: 'As directed', duration: '5 days', quantity: 5 }
-    ],
-    notes: 'Check allergy history before dispensing.',
-    status: 'Dispensed'
-  },
-  {
-    id: 'RX-1003',
-    patient: 'Arun Kumar',
-    patientId: 'PAT-1003',
-    doctor: 'Dr. Kumar',
-    date: '2026-12-17',
-    validUntil: '2026-12-27',
-    diagnosis: 'Routine consultation',
-    medicines: [
-      { name: 'Medicine as prescribed', dosage: 'As directed', frequency: 'As directed', duration: 'As prescribed', quantity: 1 }
-    ],
-    notes: 'Verify the original prescription.',
-    status: 'Pending'
-  },
-  {
-    id: 'RX-1004',
-    patient: 'Divya S',
-    patientId: 'PAT-1004',
-    doctor: 'Dr. Priya',
-    date: '2026-12-18',
-    validUntil: '2026-12-28',
-    diagnosis: 'Medical consultation',
-    medicines: [
-      { name: 'Medicine as prescribed', dosage: 'As directed', frequency: 'As directed', duration: 'As prescribed', quantity: 1 }
-    ],
-    notes: '',
-    status: 'Expired'
-  }
-]
-
-const demoPatients = [
-  { id: 'PAT-1001', name: 'Ramesh Kumar' },
-  { id: 'PAT-1002', name: 'Priya Sharma' },
-  { id: 'PAT-1003', name: 'Arun Kumar' },
-  { id: 'PAT-1004', name: 'Divya S' },
-  { id: 'PAT-1005', name: 'Karthik Raj' },
-  { id: 'PAT-1006', name: 'Sneha R' }
-]
-
-const demoMedicines = [
-  'Crocin 650',
-  'Dolo 650',
-  'Calpol 650',
-  'ORS Powder',
-  'Cetirizine',
-  'Paracetamol'
-]
 
 const emptyForm = {
   patientId: '',
@@ -111,6 +36,14 @@ const dateFormat = (date) => {
     year: 'numeric'
   })
 }
+
+const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, character => ({
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;'
+})[character])
 
 function StatCard({ title, value, note, icon: Icon, color }) {
   return (
@@ -143,7 +76,7 @@ function StatusBadge({ status }) {
   )
 }
 
-function PrescriptionModal({ prescription, onClose, onSave }) {
+function PrescriptionModal({ prescription, patients, medicines, onClose, onSave }) {
   const [form, setForm] = useState(
     prescription ? {
       ...prescription,
@@ -267,7 +200,7 @@ function PrescriptionModal({ prescription, onClose, onSave }) {
                 className={inputClass}
               >
                 <option value="">Select patient</option>
-                {demoPatients.map(patient => (
+                {patients.map(patient => (
                   <option key={patient.id} value={patient.id}>
                     {patient.name} ({patient.id})
                   </option>
@@ -363,7 +296,7 @@ function PrescriptionModal({ prescription, onClose, onSave }) {
                       className={inputClass}
                     />
                     <datalist id="prescription-medicines">
-                      {demoMedicines.map(name => <option key={name} value={name} />)}
+                      {medicines.map(medicine => <option key={medicine.id} value={medicine.name} />)}
                     </datalist>
                   </div>
 
@@ -457,10 +390,10 @@ function PrescriptionModal({ prescription, onClose, onSave }) {
   )
 }
 
-function PrescriptionDetails({ prescription, onClose, onPrint }) {
+function PrescriptionDetails({ prescription, patients, onClose, onPrint }) {
   if (!prescription) return null
 
-  const patient = demoPatients.find(p => p.id === prescription.patientId)
+  const patient = patients.find(p => p.id === prescription.patientId)
 
   return (
     <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-sm">
@@ -548,7 +481,11 @@ function PrescriptionDetails({ prescription, onClose, onPrint }) {
 }
 
 export default function Prescriptions() {
-  const [prescriptions, setPrescriptions] = useState(demoPrescriptions)
+  const [prescriptions, setPrescriptions] = useState([])
+  const [patients, setPatients] = useState([])
+  const [medicines, setMedicines] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [modalOpen, setModalOpen] = useState(false)
@@ -556,6 +493,31 @@ export default function Prescriptions() {
   const [selected, setSelected] = useState(null)
   const [deleting, setDeleting] = useState(null)
   const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    let active = true
+    Promise.all([
+      api.get('/prescriptions'),
+      api.get('/patients'),
+      api.get('/medicines')
+    ])
+      .then(([prescriptionsResponse, patientsResponse, medicinesResponse]) => {
+        if (!active) return
+        setPrescriptions(prescriptionsResponse.data.data.map(prescriptionFromApi))
+        setPatients(patientsResponse.data.data.map(patientFromApi))
+        setMedicines(medicinesResponse.data.data.map(medicineFromApi))
+      })
+      .catch(requestError => {
+        if (active) setError(requestError.message)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   const stats = useMemo(() => ({
     total: prescriptions.length,
@@ -590,35 +552,57 @@ export default function Prescriptions() {
     setModalOpen(true)
   }
 
-  const savePrescription = (form) => {
-    const patient = demoPatients.find(p => p.id === form.patientId)
-
-    if (editing) {
-      setPrescriptions(previous => previous.map(p =>
-        p.id === editing.id
-          ? { ...p, ...form, patient: patient.name }
-          : p
-      ))
-      setMessage('Prescription updated successfully.')
-    } else {
-      const newPrescription = {
-        ...form,
-        id: `RX-${Date.now().toString().slice(-7)}`,
-        patient: patient.name
-      }
-
-      setPrescriptions(previous => [newPrescription, ...previous])
-      setMessage('Prescription created successfully.')
+  const savePrescription = async (form) => {
+    const payload = {
+      patient: form.patientId,
+      doctor: form.doctor,
+      date: form.date,
+      validUntil: form.validUntil || undefined,
+      diagnosis: form.diagnosis,
+      notes: form.notes,
+      status: form.status,
+      medicines: form.medicines.map(item => ({
+        medicine: medicines.find(medicine =>
+          medicine.name.toLowerCase() === item.name.trim().toLowerCase()
+        )?.id,
+        name: item.name,
+        dosage: item.dosage,
+        frequency: item.frequency,
+        duration: item.duration,
+        quantity: Number(item.quantity)
+      }))
     }
 
-    setModalOpen(false)
-    setEditing(null)
+    try {
+      const request = editing
+        ? api.put(`/prescriptions/${editing.id}`, payload)
+        : api.post('/prescriptions', payload)
+      const { data } = await request
+      const saved = prescriptionFromApi(data.data)
+      setPrescriptions(previous => editing
+        ? previous.map(item => item.id === saved.id ? saved : item)
+        : [saved, ...previous])
+      setError('')
+      setMessage(editing
+        ? 'Prescription updated successfully.'
+        : 'Prescription created successfully.')
+      setModalOpen(false)
+      setEditing(null)
+    } catch (requestError) {
+      setError(requestError.message)
+    }
   }
 
-  const confirmDelete = () => {
-    setPrescriptions(previous => previous.filter(p => p.id !== deleting.id))
-    setDeleting(null)
-    setMessage('Prescription deleted successfully.')
+  const confirmDelete = async () => {
+    try {
+      await api.delete(`/prescriptions/${deleting.id}`)
+      setPrescriptions(previous => previous.filter(item => item.id !== deleting.id))
+      setDeleting(null)
+      setError('')
+      setMessage('Prescription deleted successfully.')
+    } catch (requestError) {
+      setError(requestError.message)
+    }
   }
 
   const printPrescription = (prescription) => {
@@ -631,11 +615,11 @@ export default function Prescriptions() {
 
     const medicineRows = prescription.medicines.map(m => `
       <tr>
-        <td>${m.name}</td>
-        <td>${m.dosage}</td>
-        <td>${m.frequency}</td>
-        <td>${m.duration}</td>
-        <td>${m.quantity}</td>
+        <td>${escapeHtml(m.name)}</td>
+        <td>${escapeHtml(m.dosage)}</td>
+        <td>${escapeHtml(m.frequency)}</td>
+        <td>${escapeHtml(m.duration)}</td>
+        <td>${escapeHtml(m.quantity)}</td>
       </tr>
     `).join('')
 
@@ -643,7 +627,7 @@ export default function Prescriptions() {
       <!DOCTYPE html>
       <html>
       <head>
-        <title>${prescription.id} - Prescription Record</title>
+        <title>${escapeHtml(prescription.id)} - Prescription Record</title>
         <style>
           body { font-family: Arial, sans-serif; padding: 35px; color: #1e293b; }
           h1 { color: #1d4ed8; margin-bottom: 5px; }
@@ -657,15 +641,15 @@ export default function Prescriptions() {
       </head>
       <body>
         <h1>PharmaPro</h1>
-        <p class="muted">Prescription Management Record - ${prescription.id}</p>
+        <p class="muted">Prescription Management Record - ${escapeHtml(prescription.id)}</p>
         <div class="section">
           <h3>Patient Information</h3>
-          <p><strong>Patient:</strong> ${prescription.patient}</p>
-          <p><strong>Patient ID:</strong> ${prescription.patientId}</p>
-          <p><strong>Doctor:</strong> ${prescription.doctor}</p>
-          <p><strong>Date:</strong> ${dateFormat(prescription.date)}</p>
-          <p><strong>Valid Until:</strong> ${dateFormat(prescription.validUntil)}</p>
-          <p><strong>Diagnosis:</strong> ${prescription.diagnosis}</p>
+          <p><strong>Patient:</strong> ${escapeHtml(prescription.patient)}</p>
+          <p><strong>Patient ID:</strong> ${escapeHtml(prescription.patientId)}</p>
+          <p><strong>Doctor:</strong> ${escapeHtml(prescription.doctor)}</p>
+          <p><strong>Date:</strong> ${escapeHtml(dateFormat(prescription.date))}</p>
+          <p><strong>Valid Until:</strong> ${escapeHtml(dateFormat(prescription.validUntil))}</p>
+          <p><strong>Diagnosis:</strong> ${escapeHtml(prescription.diagnosis)}</p>
         </div>
         <h3>Medicine Details</h3>
         <table>
@@ -674,11 +658,11 @@ export default function Prescriptions() {
         </table>
         <div class="section">
           <strong>Additional Notes:</strong>
-          <p>${prescription.notes || 'None'}</p>
-          <p><strong>Record Status:</strong> ${prescription.status}</p>
+          <p>${escapeHtml(prescription.notes || 'None')}</p>
+          <p><strong>Record Status:</strong> ${escapeHtml(prescription.status)}</p>
         </div>
         <p class="muted">Administrative copy. Verify the original authorized prescription before dispensing.</p>
-        <script>window.onload = () => window.print()<\/script>
+        <script>window.onload = () => window.print()</script>
       </body>
       </html>
     `)
@@ -701,6 +685,9 @@ export default function Prescriptions() {
             Manage prescription records and dispensing status.
           </p>
         </div>
+
+        {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+        {loading && <p className="rounded-xl bg-white p-4 text-sm text-slate-500">Loading prescriptions…</p>}
 
         <button
           onClick={openAdd}
@@ -841,6 +828,8 @@ export default function Prescriptions() {
       {modalOpen && (
         <PrescriptionModal
           prescription={editing}
+          patients={patients}
+          medicines={medicines}
           onClose={() => {
             setModalOpen(false)
             setEditing(null)
@@ -852,6 +841,7 @@ export default function Prescriptions() {
       {selected && (
         <PrescriptionDetails
           prescription={selected}
+          patients={patients}
           onClose={() => setSelected(null)}
           onPrint={printPrescription}
         />

@@ -1,94 +1,14 @@
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import api from '../services/api'
+import {
+  purchaseOrderFromApi, supplierFromApi, supplierToApi
+} from '../services/records'
 import {
   Building2, Users, ShoppingCart, Wallet, Plus, Search, X,
   Eye, Pencil, Trash2, Save, Phone, Mail, MapPin,
-  Package, CalendarDays, CheckCircle2, Clock, AlertCircle,
-  ClipboardList, ArrowUpRight, Filter, FileText
+  CheckCircle2, ClipboardList, FileText
 } from 'lucide-react'
-
-const initialSuppliers = [
-  {
-    id: 'SUP-001',
-    company: 'ABC Pharma Distributors',
-    contact: 'Ravi Kumar',
-    phone: '9876543210',
-    email: 'abcpharma@example.com',
-    address: 'Anna Nagar, Chennai',
-    gst: '33ABCDE1234F1Z5',
-    category: 'Medicine Distributor',
-    status: 'Active'
-  },
-  {
-    id: 'SUP-002',
-    company: 'MedPlus Distributors',
-    contact: 'Suresh Kumar',
-    phone: '9876543211',
-    email: 'medplus@example.com',
-    address: 'T. Nagar, Chennai',
-    gst: '33FGHIJ5678K1Z2',
-    category: 'Wholesale',
-    status: 'Active'
-  },
-  {
-    id: 'SUP-003',
-    company: 'HealthCare Pharma Ltd',
-    contact: 'Priya',
-    phone: '9876543212',
-    email: 'healthcare@example.com',
-    address: 'Guindy, Chennai',
-    gst: '33KLMNO9876P1Z4',
-    category: 'Medical Supplies',
-    status: 'Active'
-  },
-  {
-    id: 'SUP-004',
-    company: 'Wellness Medical Supplies',
-    contact: 'Arun',
-    phone: '9876543213',
-    email: 'wellness@example.com',
-    address: 'Velachery, Chennai',
-    gst: '33PQRST1234U1Z6',
-    category: 'Wholesale',
-    status: 'Inactive'
-  }
-]
-
-const initialOrders = [
-  {
-    id: 'PO-1001',
-    supplierId: 'SUP-001',
-    supplier: 'ABC Pharma Distributors',
-    date: '2026-12-18',
-    deliveryDate: '2026-12-25',
-    items: [{ name: 'Crocin 650', quantity: 100, price: 32 }],
-    total: 3200,
-    payment: 'Paid',
-    status: 'Received'
-  },
-  {
-    id: 'PO-1002',
-    supplierId: 'SUP-002',
-    supplier: 'MedPlus Distributors',
-    date: '2026-12-19',
-    deliveryDate: '2026-12-27',
-    items: [{ name: 'Dolo 650', quantity: 80, price: 28 }],
-    total: 2240,
-    payment: 'Pending',
-    status: 'Ordered'
-  },
-  {
-    id: 'PO-1003',
-    supplierId: 'SUP-003',
-    supplier: 'HealthCare Pharma Ltd',
-    date: '2026-12-20',
-    deliveryDate: '2026-12-29',
-    items: [{ name: 'ORS Powder', quantity: 50, price: 18 }],
-    total: 900,
-    payment: 'Partial',
-    status: 'Processing'
-  }
-]
 
 const emptySupplier = {
   company: '',
@@ -467,8 +387,10 @@ function SupplierDetails({ supplier, orders, onClose }) {
 }
 
 export default function Suppliers() {
-  const [suppliers, setSuppliers] = useState(initialSuppliers)
-  const [orders, setOrders] = useState(initialOrders)
+  const [suppliers, setSuppliers] = useState([])
+  const [orders, setOrders] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [supplierModal, setSupplierModal] = useState(false)
@@ -477,6 +399,26 @@ export default function Suppliers() {
   const [selected, setSelected] = useState(null)
   const [deleting, setDeleting] = useState(null)
   const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    let active = true
+    Promise.all([api.get('/suppliers'), api.get('/purchase-orders')])
+      .then(([suppliersResponse, ordersResponse]) => {
+        if (!active) return
+        setSuppliers(suppliersResponse.data.data.map(supplierFromApi))
+        setOrders(ordersResponse.data.data.map(purchaseOrderFromApi))
+      })
+      .catch(requestError => {
+        if (active) setError(requestError.message)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   const notify = value => {
     setMessage(value)
@@ -497,46 +439,68 @@ export default function Suppliers() {
     return match && (statusFilter === 'All' || s.status === statusFilter)
   }), [suppliers, search, statusFilter])
 
-  const saveSupplier = form => {
-    if (editing) {
-      setSuppliers(old => old.map(s => s.id === editing.id ? { ...s, ...form } : s))
-      notify('Supplier updated successfully.')
-    } else {
-      setSuppliers(old => [{ ...form, id: `SUP-${Date.now().toString().slice(-6)}` }, ...old])
-      notify('Supplier registered successfully.')
+  const saveSupplier = async form => {
+    try {
+      const request = editing
+        ? api.put(`/suppliers/${editing.id}`, supplierToApi(form))
+        : api.post('/suppliers', supplierToApi(form))
+      const { data } = await request
+      const saved = supplierFromApi(data.data)
+      setSuppliers(old => editing
+        ? old.map(item => item.id === saved.id ? saved : item)
+        : [saved, ...old])
+      setError('')
+      setSupplierModal(false)
+      setEditing(null)
+      notify(editing ? 'Supplier updated successfully.' : 'Supplier registered successfully.')
+    } catch (requestError) {
+      setError(requestError.message)
     }
-    setSupplierModal(false)
-    setEditing(null)
   }
 
-  const saveOrder = form => {
-    const supplier = suppliers.find(s => s.id === form.supplierId)
-    const order = {
-      ...form,
-      id: `PO-${Date.now().toString().slice(-6)}`,
-      supplier: supplier.company
+  const saveOrder = async form => {
+    try {
+      const { data } = await api.post('/purchase-orders', {
+        supplier: form.supplierId,
+        date: form.date,
+        deliveryDate: form.deliveryDate,
+        items: form.items,
+        payment: form.payment,
+        status: form.status
+      })
+      setOrders(old => [purchaseOrderFromApi(data.data), ...old])
+      setError('')
+      setOrderModal(false)
+      notify('Purchase order created successfully.')
+    } catch (requestError) {
+      setError(requestError.message)
     }
-    setOrders(old => [order, ...old])
-    setOrderModal(false)
-    notify('Purchase order created successfully.')
   }
 
-  const deleteSupplier = () => {
-    if (orders.some(o => o.supplierId === deleting.id)) {
-      notify('Cannot delete supplier with purchase history. Mark it inactive instead.')
+  const deleteSupplier = async () => {
+    try {
+      await api.delete(`/suppliers/${deleting.id}`)
+      setSuppliers(old => old.filter(item => item.id !== deleting.id))
       setDeleting(null)
-      return
+      setError('')
+      notify('Supplier deleted successfully.')
+    } catch (requestError) {
+      setError(requestError.message)
     }
-    setSuppliers(old => old.filter(s => s.id !== deleting.id))
-    setDeleting(null)
-    notify('Supplier deleted successfully.')
   }
 
-  const updateOrder = (order, field, value) => {
-    if (field === 'status' && value === 'Received' && order.status !== 'Received') {
-      notify('Order marked received. Please update inventory quantities separately after verifying the delivery.')
+  const updateOrder = async (order, field, value) => {
+    try {
+      const { data } = await api.patch(`/purchase-orders/${order.id}`, { [field]: value })
+      const saved = purchaseOrderFromApi(data.data)
+      setOrders(old => old.map(item => item.id === saved.id ? saved : item))
+      setError('')
+      if (field === 'status' && value === 'Received' && order.status !== 'Received') {
+        notify('Order marked received. Update inventory quantities after verifying the delivery.')
+      }
+    } catch (requestError) {
+      setError(requestError.message)
     }
-    setOrders(old => old.map(o => o.id === order.id ? { ...o, [field]: value } : o))
   }
 
   return (
@@ -558,6 +522,9 @@ export default function Suppliers() {
           </button>
         </div>
       </div>
+
+      {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+      {loading && <p className="rounded-xl bg-white p-4 text-sm text-slate-500">Loading suppliers…</p>}
 
       {message && (
         <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-700">

@@ -1,99 +1,13 @@
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import api from '../services/api'
+import { patientFromApi, patientToApi } from '../services/records'
 import {
-  Users, UserPlus, Search, Phone, Mail, MapPin,
-  CalendarDays, Eye, Pencil, Trash2, X, Save,
-  User, HeartPulse, Droplets, Activity, Clock,
-  Filter, ChevronDown, AlertCircle, CheckCircle2,
-  MoreHorizontal, FileText
+  Users, UserPlus, Search, Phone, Mail,
+  Eye, Pencil, Trash2, X, Save,
+  User, HeartPulse, Activity, Clock,
+  AlertCircle, CheckCircle2, FileText
 } from 'lucide-react'
-
-const initialPatients = [
-  {
-    id: 'PAT-1001',
-    name: 'Ramesh Kumar',
-    age: 35,
-    gender: 'Male',
-    phone: '9876543210',
-    email: 'ramesh@gmail.com',
-    bloodGroup: 'B+',
-    address: 'Chennai, Tamil Nadu',
-    registered: '2026-12-01',
-    allergies: 'None',
-    medicalHistory: 'Regular health checkup',
-    status: 'Active'
-  },
-  {
-    id: 'PAT-1002',
-    name: 'Priya Sharma',
-    age: 28,
-    gender: 'Female',
-    phone: '9876543211',
-    email: 'priya@gmail.com',
-    bloodGroup: 'O+',
-    address: 'Anna Nagar, Chennai',
-    registered: '2026-12-03',
-    allergies: 'Dust',
-    medicalHistory: 'Seasonal allergies',
-    status: 'Active'
-  },
-  {
-    id: 'PAT-1003',
-    name: 'Arun Kumar',
-    age: 42,
-    gender: 'Male',
-    phone: '9876543212',
-    email: 'arun@gmail.com',
-    bloodGroup: 'A+',
-    address: 'Tambaram, Chennai',
-    registered: '2026-12-05',
-    allergies: 'None',
-    medicalHistory: 'Blood pressure monitoring',
-    status: 'Active'
-  },
-  {
-    id: 'PAT-1004',
-    name: 'Divya S',
-    age: 31,
-    gender: 'Female',
-    phone: '9876543213',
-    email: 'divya@gmail.com',
-    bloodGroup: 'AB+',
-    address: 'Velachery, Chennai',
-    registered: '2026-12-08',
-    allergies: 'Penicillin',
-    medicalHistory: 'Previous allergy history',
-    status: 'Active'
-  },
-  {
-    id: 'PAT-1005',
-    name: 'Karthik Raj',
-    age: 50,
-    gender: 'Male',
-    phone: '9876543214',
-    email: 'karthik@gmail.com',
-    bloodGroup: 'O-',
-    address: 'Porur, Chennai',
-    registered: '2026-12-10',
-    allergies: 'None',
-    medicalHistory: 'Regular medication review',
-    status: 'Inactive'
-  },
-  {
-    id: 'PAT-1006',
-    name: 'Sneha R',
-    age: 24,
-    gender: 'Female',
-    phone: '9876543215',
-    email: 'sneha@gmail.com',
-    bloodGroup: 'B-',
-    address: 'Adyar, Chennai',
-    registered: '2026-12-12',
-    allergies: 'None',
-    medicalHistory: 'General wellness',
-    status: 'Active'
-  }
-]
 
 const emptyForm = {
   name: '',
@@ -479,7 +393,9 @@ function PatientDetails({ patient, onClose, onEdit }) {
 }
 
 export default function Patients() {
-  const [patients, setPatients] = useState(initialPatients)
+  const [patients, setPatients] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('All')
   const [genderFilter, setGenderFilter] = useState('All')
@@ -488,6 +404,24 @@ export default function Patients() {
   const [selectedPatient, setSelectedPatient] = useState(null)
   const [deletePatient, setDeletePatient] = useState(null)
   const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    let active = true
+    api.get('/patients')
+      .then(({ data }) => {
+        if (active) setPatients(data.data.map(patientFromApi))
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   const stats = useMemo(() => ({
     total: patients.length,
@@ -526,37 +460,37 @@ export default function Patients() {
     setModalOpen(true)
   }
 
-  const savePatient = (form) => {
-    if (editingPatient) {
-      setPatients(previous =>
-        previous.map(patient =>
-          patient.id === editingPatient.id
-            ? { ...patient, ...form }
-            : patient
-        )
-      )
-      setMessage('Patient information updated successfully.')
-    } else {
-      const newPatient = {
-        ...form,
-        id: `PAT-${Date.now().toString().slice(-7)}`,
-        registered: new Date().toISOString().slice(0, 10)
-      }
-
-      setPatients(previous => [newPatient, ...previous])
-      setMessage('New patient registered successfully.')
+  const savePatient = async (form) => {
+    try {
+      const request = editingPatient
+        ? api.put(`/patients/${editingPatient.id}`, patientToApi(form))
+        : api.post('/patients', patientToApi(form))
+      const { data } = await request
+      const saved = patientFromApi(data.data)
+      setPatients(previous => editingPatient
+        ? previous.map(patient => patient.id === saved.id ? saved : patient)
+        : [saved, ...previous])
+      setError('')
+      setMessage(editingPatient
+        ? 'Patient information updated successfully.'
+        : 'New patient registered successfully.')
+      setModalOpen(false)
+      setEditingPatient(null)
+    } catch (requestError) {
+      setError(requestError.message)
     }
-
-    setModalOpen(false)
-    setEditingPatient(null)
   }
 
-  const confirmDelete = () => {
-    setPatients(previous =>
-      previous.filter(patient => patient.id !== deletePatient.id)
-    )
-    setDeletePatient(null)
-    setMessage('Patient deleted successfully.')
+  const confirmDelete = async () => {
+    try {
+      await api.delete(`/patients/${deletePatient.id}`)
+      setPatients(previous => previous.filter(patient => patient.id !== deletePatient.id))
+      setDeletePatient(null)
+      setError('')
+      setMessage('Patient deleted successfully.')
+    } catch (requestError) {
+      setError(requestError.message)
+    }
   }
 
   const closeMessage = () => setMessage('')
@@ -577,6 +511,9 @@ export default function Patients() {
             Register patients and manage their information.
           </p>
         </div>
+
+        {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+        {loading && <p className="rounded-xl bg-white p-4 text-sm text-slate-500">Loading patients…</p>}
 
         <button
           onClick={openAdd}

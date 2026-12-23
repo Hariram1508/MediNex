@@ -3,6 +3,8 @@ import mongoose from 'mongoose'
 
 const medicineSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true },
+  generic: { type: String, default: '', trim: true },
+  brand: { type: String, default: '', trim: true },
   category: { type: String, required: true },
   batch: { type: String, required: true, trim: true },
   supplier: { type: String, default: '' },
@@ -10,6 +12,7 @@ const medicineSchema = new mongoose.Schema({
   minimum: { type: Number, min: 0, default: 10 },
   unit: { type: String, default: 'Units' },
   price: { type: Number, min: 0, required: true },
+  taxRate: { type: Number, min: 0, max: 100, default: 5 },
   expiry: { type: Date, required: true }
 }, { timestamps: true })
 

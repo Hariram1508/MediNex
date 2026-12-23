@@ -1,118 +1,13 @@
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import api from '../services/api'
+import { medicineFromApi, medicineToApi } from '../services/records'
 import {
   Plus, Search, Pill, Package, AlertTriangle,
   CalendarClock, Pencil, Trash2, X, Filter,
   ChevronDown, CheckCircle2, XCircle, Boxes,
-  IndianRupee, RefreshCw
+  RefreshCw
 } from 'lucide-react'
-
-const initialMedicines = [
-  {
-    id: 1,
-    name: 'Crocin 650',
-    generic: 'Paracetamol',
-    category: 'Pain Relief',
-    brand: 'GSK',
-    batch: 'CR65001',
-    price: 125,
-    stock: 120,
-    threshold: 20,
-    expiry: '2027-08-15',
-    supplier: 'Apollo Pharma'
-  },
-  {
-    id: 2,
-    name: 'Dolo 650',
-    generic: 'Paracetamol',
-    category: 'Pain Relief',
-    brand: 'Micro Labs',
-    batch: 'DL65002',
-    price: 110,
-    stock: 95,
-    threshold: 20,
-    expiry: '2027-06-20',
-    supplier: 'MedPlus Suppliers'
-  },
-  {
-    id: 3,
-    name: 'Calpol 650',
-    generic: 'Paracetamol',
-    category: 'Fever',
-    brand: 'GSK',
-    batch: 'CL65003',
-    price: 98,
-    stock: 12,
-    threshold: 20,
-    expiry: '2027-04-10',
-    supplier: 'Apollo Pharma'
-  },
-  {
-    id: 4,
-    name: 'ORS Powder',
-    generic: 'Oral Rehydration Salts',
-    category: 'Healthcare',
-    brand: 'Electral',
-    batch: 'ORS004',
-    price: 35,
-    stock: 48,
-    threshold: 15,
-    expiry: '2027-12-15',
-    supplier: 'HealthCare Distributors'
-  },
-  {
-    id: 5,
-    name: 'Azithromycin 500',
-    generic: 'Azithromycin',
-    category: 'Antibiotics',
-    brand: 'Cipla',
-    batch: 'AZ50005',
-    price: 85,
-    stock: 0,
-    threshold: 20,
-    expiry: '2027-09-10',
-    supplier: 'Cipla Distributors'
-  },
-  {
-    id: 6,
-    name: 'Cetirizine 10mg',
-    generic: 'Cetirizine',
-    category: 'Allergy',
-    brand: 'Cipla',
-    batch: 'CT1006',
-    price: 45,
-    stock: 8,
-    threshold: 15,
-    expiry: '2026-11-15',
-    supplier: 'MedPlus Suppliers'
-  },
-  {
-    id: 7,
-    name: 'Vitamin C',
-    generic: 'Ascorbic Acid',
-    category: 'Vitamins',
-    brand: 'HealthKart',
-    batch: 'VC007',
-    price: 150,
-    stock: 75,
-    threshold: 15,
-    expiry: '2028-01-20',
-    supplier: 'HealthCare Distributors'
-  },
-  {
-    id: 8,
-    name: 'Pantoprazole 40',
-    generic: 'Pantoprazole',
-    category: 'Digestive',
-    brand: 'Sun Pharma',
-    batch: 'PT4008',
-    price: 65,
-    stock: 18,
-    threshold: 20,
-    expiry: '2027-05-25',
-    supplier: 'Apollo Pharma'
-  }
-]
 
 const emptyForm = {
   name: '',
@@ -349,8 +244,10 @@ function MedicineModal({ medicine, onClose, onSave }) {
                 className={inputClass}
                 placeholder="Enter stock quantity"
                 value={form.stock}
+                readOnly={Boolean(medicine)}
                 onChange={(e) => update('stock', e.target.value)}
               />
+              {medicine && <p className="mt-1 text-xs text-slate-400">Use Inventory stock-in/out actions to adjust existing stock.</p>}
             </div>
 
             <div>
@@ -423,13 +320,33 @@ function MedicineModal({ medicine, onClose, onSave }) {
 }
 
 export default function Medicines({ search = '' }) {
-  const [items, setItems] = useState(initialMedicines)
+  const [items, setItems] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
   const [localSearch, setLocalSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('All Categories')
   const [statusFilter, setStatusFilter] = useState('All Status')
   const [modalOpen, setModalOpen] = useState(false)
   const [editingMedicine, setEditingMedicine] = useState(null)
   const [deleteId, setDeleteId] = useState(null)
+
+  useEffect(() => {
+    let active = true
+    api.get('/medicines')
+      .then(({ data }) => {
+        if (active) setItems(data.data.map(medicineFromApi))
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message)
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   const combinedSearch = `${search} ${localSearch}`
     .trim()
@@ -487,31 +404,33 @@ export default function Medicines({ search = '' }) {
     setModalOpen(true)
   }
 
-  const saveMedicine = (data) => {
-    if (editingMedicine) {
-      setItems((previous) =>
-        previous.map((item) =>
-          item.id === editingMedicine.id
-            ? { ...data, id: editingMedicine.id }
-            : item
-        )
-      )
-    } else {
-      setItems((previous) => [
-        { ...data, id: Date.now() },
-        ...previous
-      ])
+  const saveMedicine = async (data) => {
+    try {
+      const request = editingMedicine
+        ? api.put(`/medicines/${editingMedicine.id}`, medicineToApi(data))
+        : api.post('/medicines', medicineToApi(data))
+      const { data: response } = await request
+      const saved = medicineFromApi(response.data)
+      setItems(previous => editingMedicine
+        ? previous.map(item => item.id === saved.id ? saved : item)
+        : [saved, ...previous])
+      setError('')
+      setModalOpen(false)
+      setEditingMedicine(null)
+    } catch (requestError) {
+      setError(requestError.message)
     }
-
-    setModalOpen(false)
-    setEditingMedicine(null)
   }
 
-  const deleteMedicine = () => {
-    setItems((previous) =>
-      previous.filter((item) => item.id !== deleteId)
-    )
-    setDeleteId(null)
+  const deleteMedicine = async () => {
+    try {
+      await api.delete(`/medicines/${deleteId}`)
+      setItems(previous => previous.filter(item => item.id !== deleteId))
+      setDeleteId(null)
+      setError('')
+    } catch (requestError) {
+      setError(requestError.message)
+    }
   }
 
   const resetFilters = () => {
@@ -536,6 +455,9 @@ export default function Medicines({ search = '' }) {
             Manage your pharmacy medicines, pricing, stock and expiry dates.
           </p>
         </div>
+
+        {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+        {loading && <p className="rounded-xl bg-white p-4 text-sm text-slate-500">Loading medicines…</p>}
 
         <button
           onClick={openAddModal}

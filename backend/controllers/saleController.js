@@ -1,7 +1,12 @@
 
 import mongoose from 'mongoose'
+import { randomUUID } from 'node:crypto'
 import Sale from '../models/Sale.js'
 import Medicine from '../models/Medicine.js'
+import StockMovement from '../models/StockMovement.js'
+import Patient from '../models/Patient.js'
+
+const roundMoney = amount => Math.round((amount + Number.EPSILON) * 100) / 100
 
 export const getSales = async (req, res, next) => {
   try {
@@ -20,7 +25,14 @@ export const createSale = async (req, res, next) => {
   const session = await mongoose.startSession()
 
   try {
-    const { patient, items, discount = 0, tax = 0, paymentMethod = 'Cash' } = req.body
+    const {
+      patient,
+      customerName = '',
+      customerPhone = '',
+      items,
+      discount = 0,
+      paymentMethod = 'Cash'
+    } = req.body
 
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ message: 'Add at least one sale item' })
@@ -29,14 +41,29 @@ export const createSale = async (req, res, next) => {
     if (patient && !mongoose.isValidObjectId(patient)) {
       return res.status(400).json({ message: 'Invalid patient ID' })
     }
+    if (
+      typeof customerName !== 'string' ||
+      customerName.trim().length > 120 ||
+      typeof customerPhone !== 'string' ||
+      customerPhone.trim().length > 20
+    ) {
+      return res.status(400).json({ message: 'Invalid customer details' })
+    }
+    if (patient && !await Patient.exists({ _id: patient })) {
+      return res.status(404).json({ message: 'Patient not found' })
+    }
 
     let sale
+    const invoiceNumber = `INV-${Date.now()}-${randomUUID().slice(0, 8)}`
 
     await session.withTransaction(async () => {
       let subtotal = 0
       const savedItems = []
 
       for (const item of items) {
+        if (!item || typeof item !== 'object') {
+          throw new Error('INVALID_SALE_ITEM')
+        }
         const quantity = Number(item.quantity)
 
         if (!mongoose.isValidObjectId(item.medicine) ||
@@ -50,43 +77,59 @@ export const createSale = async (req, res, next) => {
         if (medicine.expiry < new Date()) throw new Error('EXPIRED_MEDICINE')
         if (medicine.quantity < quantity) throw new Error('INSUFFICIENT_STOCK')
 
+        const previousQuantity = medicine.quantity
         medicine.quantity -= quantity
         await medicine.save({ session })
 
-        const total = medicine.price * quantity
-        subtotal += total
+        const total = roundMoney(medicine.price * quantity)
+        subtotal = roundMoney(subtotal + total)
+        await StockMovement.create([{
+          medicine: medicine._id,
+          type: 'Stock Out',
+          quantity,
+          previousQuantity,
+          newQuantity: medicine.quantity,
+          note: `Sale ${invoiceNumber}`
+        }], { session })
 
         savedItems.push({
           medicine: medicine._id,
           name: medicine.name,
           quantity,
           price: medicine.price,
-          total
+          total,
+          taxRate: medicine.taxRate
         })
       }
 
-      const discountAmount = Number(discount)
-      const taxAmount = Number(tax)
+      const discountAmount = roundMoney(Number(discount))
 
       if (
         !Number.isFinite(discountAmount) ||
-        !Number.isFinite(taxAmount) ||
         discountAmount < 0 ||
-        taxAmount < 0 ||
         discountAmount > subtotal
       ) {
         throw new Error('INVALID_TOTALS')
       }
 
-      const totalAmount = subtotal - discountAmount + taxAmount
+      const taxAmount = savedItems.reduce((amount, item) => {
+        const discountShare = subtotal
+          ? discountAmount * (item.total / subtotal)
+          : 0
+        return amount + (item.total - discountShare) * item.taxRate / 100
+      }, 0)
+      const roundedTax = roundMoney(taxAmount)
+      const totalAmount = roundMoney(subtotal - discountAmount + roundedTax)
 
       const [created] = await Sale.create([{
-        invoiceNumber: `INV-${Date.now()}`,
+        invoiceNumber,
         patient: patient || null,
+        customerName: String(customerName).trim(),
+        customerPhone: String(customerPhone).trim(),
         items: savedItems,
         subtotal,
         discount: discountAmount,
-        tax: taxAmount,
+        tax: roundedTax,
         totalAmount,
         paymentMethod
       }], { session })

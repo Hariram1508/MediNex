@@ -3,6 +3,7 @@ import express from 'express'
 import dotenv from 'dotenv'
 import cors from 'cors'
 import helmet from 'helmet'
+import mongoose from 'mongoose'
 import connectDB from './config/db.js'
 import { getJwtSecret } from './config/jwt.js'
 
@@ -14,6 +15,8 @@ import prescriptionRoutes from './routes/prescriptionRoutes.js'
 import supplierRoutes from './routes/supplierRoutes.js'
 import inventoryRoutes from './routes/inventoryRoutes.js'
 import reportRoutes from './routes/reportRoutes.js'
+import purchaseOrderRoutes from './routes/purchaseOrderRoutes.js'
+import settingsRoutes from './routes/settingsRoutes.js'
 
 import { authenticateAdmin } from './middleware/authenticateAdmin.js'
 import { notFound, errorHandler } from './middleware/errorMiddleware.js'
@@ -26,21 +29,33 @@ if (process.env.TRUST_PROXY) {
   app.set('trust proxy', process.env.TRUST_PROXY)
 }
 
+const allowedOrigins = (process.env.CLIENT_URL || '')
+  .split(',')
+  .map(url => url.trim())
+  .filter(Boolean)
+if (process.env.NODE_ENV !== 'production') {
+  allowedOrigins.push('http://localhost:5173', 'http://127.0.0.1:5173')
+}
+
 app.use(helmet())
-app.use(cors({
-  origin: process.env.CLIENT_URL
-    ? process.env.CLIENT_URL.split(',').map(url => url.trim())
-    : 'http://localhost:5173'
-}))
+app.use(cors({ origin: allowedOrigins.length ? [...new Set(allowedOrigins)] : 'http://localhost:5173' }))
 
 app.use(express.json({ limit: '1mb' }))
-app.use(express.urlencoded({ extended: true }))
+app.use(express.urlencoded({ extended: true, limit: '1mb' }))
 
 app.get('/', (req, res) => {
   res.json({
     success: true,
     message: 'PharmaPro API is running',
     version: '1.0.0'
+  })
+})
+
+app.get('/healthz', (req, res) => {
+  const databaseConnected = mongoose.connection.readyState === 1
+  res.status(databaseConnected ? 200 : 503).json({
+    success: databaseConnected,
+    database: databaseConnected ? 'connected' : 'disconnected'
   })
 })
 
@@ -51,6 +66,8 @@ app.use('/api/patients', patientRoutes)
 app.use('/api/sales', saleRoutes)
 app.use('/api/prescriptions', prescriptionRoutes)
 app.use('/api/suppliers', supplierRoutes)
+app.use('/api/purchase-orders', purchaseOrderRoutes)
+app.use('/api/settings', settingsRoutes)
 app.use('/api/inventory', inventoryRoutes)
 app.use('/api/reports', reportRoutes)
 

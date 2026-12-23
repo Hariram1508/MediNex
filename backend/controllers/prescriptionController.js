@@ -2,6 +2,7 @@
 import Prescription from '../models/Prescription.js'
 import Patient from '../models/Patient.js'
 import mongoose from 'mongoose'
+import { pickFields } from '../utils/pickFields.js'
 
 export const getPrescriptions = async (req, res, next) => {
   try {
@@ -42,9 +43,21 @@ export const createPrescription = async (req, res, next) => {
 
 export const updatePrescription = async (req, res, next) => {
   try {
+    const updates = pickFields(req.body, [
+      'patient', 'doctor', 'date', 'validUntil', 'diagnosis',
+      'medicines', 'notes', 'status'
+    ])
+    if (updates.patient !== undefined) {
+      if (!mongoose.isValidObjectId(updates.patient)) {
+        return res.status(400).json({ message: 'Valid patient ID is required' })
+      }
+      const patient = await Patient.exists({ _id: updates.patient })
+      if (!patient) return res.status(404).json({ message: 'Patient not found' })
+    }
+
     const prescription = await Prescription.findByIdAndUpdate(
       req.params.id,
-      req.body,
+      { $set: updates },
       { new: true, runValidators: true }
     ).populate('patient', 'name phone')
 

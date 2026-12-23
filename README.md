@@ -5,7 +5,7 @@ MediNex is a pharmacy administration app for managing medicines, stock, patients
 ## Requirements
 
 - Node.js 22 or newer and npm
-- MongoDB, running locally or available through a connection URI
+- MongoDB configured as a replica set (MongoDB Atlas works) and available through a connection URI. Sales and stock movements use transactions.
 
 ## Run locally
 
@@ -34,6 +34,8 @@ MediNex is a pharmacy administration app for managing medicines, stock, patients
    ```
 
 4. Open <http://localhost:5173>. During development, Vite proxies `/api` requests to the backend at `http://127.0.0.1:5000`.
+
+The dashboard, medicines, inventory, sales, patients, prescriptions, suppliers, purchase orders, reports, and pharmacy settings are backed by the authenticated API and MongoDB. Check backend availability at <http://localhost:5000/healthz>.
 
 ## Admin login
 

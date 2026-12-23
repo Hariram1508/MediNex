@@ -9,6 +9,8 @@ export const notFound = (req, res) => {
 export const errorHandler = (error, req, res, next) => {
   console.error(error)
 
+  const status = error.statusCode || error.status || 500
+
   if (error.code === 11000) {
     return res.status(409).json({
       success: false,
@@ -30,8 +32,8 @@ export const errorHandler = (error, req, res, next) => {
     })
   }
 
-  res.status(error.status || 500).json({
+  res.status(status).json({
     success: false,
-    message: error.message || 'Internal server error'
+    message: status >= 500 ? 'Internal server error' : error.message
   })
 }

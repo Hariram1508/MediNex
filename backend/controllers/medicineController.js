@@ -1,16 +1,21 @@
 
 import Medicine from '../models/Medicine.js'
+import { searchRegex } from '../utils/searchRegex.js'
+import { pickFields } from '../utils/pickFields.js'
 
 export const getMedicines = async (req, res, next) => {
   try {
-    const { search, status } = req.query
+    const search = searchRegex(req.query.search)
+    const { status } = req.query
     const query = {}
 
     if (search) {
       query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { batch: { $regex: search, $options: 'i' } },
-        { category: { $regex: search, $options: 'i' } }
+        { name: search },
+        { generic: search },
+        { brand: search },
+        { batch: search },
+        { category: search }
       ]
     }
 
@@ -45,15 +50,29 @@ export const createMedicine = async (req, res, next) => {
 
 export const updateMedicine = async (req, res, next) => {
   try {
-    const medicine = await Medicine.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      { new: true, runValidators: true }
-    )
-
-    if (!medicine) {
+    const currentMedicine = await Medicine.findById(req.params.id)
+    if (!currentMedicine) {
       return res.status(404).json({ message: 'Medicine not found' })
     }
+
+    if (
+      req.body.quantity !== undefined &&
+      Number(req.body.quantity) !== currentMedicine.quantity
+    ) {
+      return res.status(400).json({
+        message: 'Use the inventory stock movement endpoint to change stock quantity.'
+      })
+    }
+
+    const updates = pickFields(req.body, [
+      'name', 'generic', 'brand', 'category', 'batch', 'supplier',
+      'minimum', 'unit', 'price', 'taxRate', 'expiry'
+    ])
+    const medicine = await Medicine.findByIdAndUpdate(
+      req.params.id,
+      { $set: updates },
+      { new: true, runValidators: true }
+    )
 
     res.json({ success: true, data: medicine })
   } catch (error) {

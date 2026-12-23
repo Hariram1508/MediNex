@@ -23,10 +23,18 @@ const createAdmin = async () => {
 
   await mongoose.connect(process.env.MONGO_URI)
   const hash = await bcrypt.hash(password, 12)
+  const existingAdmin = await Admin.findOne({ email }).select('+tokenVersion')
 
   await Admin.findOneAndUpdate(
     { email },
-    { $set: { email, password: hash, role: 'admin' } },
+    {
+      $set: {
+        email,
+        password: hash,
+        role: 'admin',
+        tokenVersion: (existingAdmin?.tokenVersion || 0) + 1
+      }
+    },
     { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
   )
 

@@ -1,5 +1,6 @@
 
 import { useState, useEffect } from "react";
+import api from "../services/api";
 import {
   Settings as SettingsIcon,
   Store,
@@ -8,29 +9,21 @@ import {
   Shield,
   Palette,
   Save,
-  Upload,
   Mail,
   Phone,
   MapPin,
-  Clock,
-  Globe,
-  Lock,
   Eye,
   EyeOff,
   CheckCircle,
   AlertCircle,
-  Smartphone,
-  Calendar,
 } from "lucide-react";
 
 const defaultSettings = {
-  pharmacyName: "PharmaPro Pharmacy",
-  licenseNumber: "TN-MED-2024-00125",
-  email: "pharmapro@gmail.com",
-  phone: "+91 98765 43210",
-  address: "Anna Nagar, Chennai, Tamil Nadu",
-  adminName: "Admin User",
-  adminEmail: "admin@pharmapro.com",
+  pharmacyName: "",
+  licenseNumber: "",
+  email: "",
+  phone: "",
+  address: "",
   currency: "INR (₹)",
   timezone: "Asia/Kolkata",
   language: "English",
@@ -39,8 +32,6 @@ const defaultSettings = {
   emailNotifications: true,
   salesNotifications: false,
   desktopNotifications: true,
-  twoFactor: false,
-  autoLogout: true,
   darkMode: false,
 };
 
@@ -52,22 +43,34 @@ const menuItems = [
   { id: "preferences", label: "Preferences", icon: Palette },
 ];
 
-function Settings() {
+function Settings({ admin, onLogout }) {
   const [activeTab, setActiveTab] = useState("pharmacy");
   const [settings, setSettings] = useState(defaultSettings);
   const [saved, setSaved] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const stored = localStorage.getItem("pharmapro-settings");
-    if (stored) {
-      try {
-        setSettings({ ...defaultSettings, ...JSON.parse(stored) });
-      } catch {
-        localStorage.removeItem("pharmapro-settings");
-      }
-    }
+    let active = true;
+    api.get("/settings")
+      .then(({ data }) => {
+        if (active) setSettings({ ...defaultSettings, ...data.data });
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const updateField = (key, value) => {
@@ -75,19 +78,55 @@ function Settings() {
     setSaved(false);
   };
 
-  const handleSave = () => {
-    localStorage.setItem("pharmapro-settings", JSON.stringify(settings));
-    setSaved(true);
-    setTimeout(() => setSaved(false), 3000);
+  const handleSave = async () => {
+    try {
+      const { data } = await api.put("/settings", settings);
+      setSettings({ ...defaultSettings, ...data.data });
+      setError("");
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch (requestError) {
+      setError(requestError.message);
+      setSaved(false);
+    }
   };
 
-  const handleReset = () => {
-    setSettings(defaultSettings);
-    localStorage.setItem(
-      "pharmapro-settings",
-      JSON.stringify(defaultSettings)
-    );
-    setSaved(true);
+  const handleReset = async () => {
+    try {
+      const { data } = await api.put("/settings", defaultSettings);
+      setSettings({ ...defaultSettings, ...data.data });
+      setError("");
+      setSaved(true);
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  };
+
+  const handlePasswordChange = async (event) => {
+    event.preventDefault();
+    setPasswordError("");
+
+    if (password.length < 12) {
+      setPasswordError("New password must contain at least 12 characters.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setPasswordError("The new password and confirmation do not match.");
+      return;
+    }
+
+    try {
+      await api.post("/auth/change-password", {
+        currentPassword,
+        newPassword: password
+      });
+      setCurrentPassword("");
+      setPassword("");
+      setConfirmPassword("");
+      onLogout();
+    } catch (requestError) {
+      setPasswordError(requestError.message);
+    }
   };
 
   const InputField = ({ label, icon: Icon, value, field, type = "text" }) => (
@@ -220,11 +259,11 @@ function Settings() {
 
             <div className="mb-7 flex items-center gap-4">
               <div className="flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-cyan-400 text-2xl font-bold text-white">
-                {settings.adminName.charAt(0).toUpperCase()}
+                {admin.email.charAt(0).toUpperCase()}
               </div>
               <div>
                 <h3 className="font-bold text-slate-800">
-                  {settings.adminName}
+                  {admin.email}
                 </h3>
                 <p className="text-sm text-slate-500">System Administrator</p>
                 <span className="mt-2 inline-block rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-600">
@@ -233,21 +272,7 @@ function Settings() {
               </div>
             </div>
 
-            <div className="grid gap-5 md:grid-cols-2">
-              <InputField
-                label="Full Name"
-                icon={User}
-                field="adminName"
-                value={settings.adminName}
-              />
-              <InputField
-                label="Email Address"
-                icon={Mail}
-                field="adminEmail"
-                value={settings.adminEmail}
-                type="email"
-              />
-            </div>
+            <p className="text-sm text-slate-500">Administrator email: <strong className="text-slate-800">{admin.email}</strong></p>
           </>
         );
 
@@ -312,16 +337,29 @@ function Settings() {
               </div>
             </div>
 
-            <div className="mb-7">
+            <form onSubmit={handlePasswordChange} className="mb-7 space-y-4">
               <h3 className="mb-4 font-bold text-slate-800">
                 Change Password
               </h3>
+              <label className="mb-2 block text-sm font-semibold text-slate-700">
+                Current Password
+              </label>
+              <input
+                type="password"
+                autoComplete="current-password"
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
+              />
               <label className="mb-2 block text-sm font-semibold text-slate-700">
                 New Password
               </label>
               <div className="relative">
                 <input
                   type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter a new password"
@@ -329,29 +367,30 @@ function Settings() {
                 />
                 <button
                   type="button"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400"
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
-              <p className="mt-2 text-xs text-slate-400">
-                Password changes require backend authentication integration.
-              </p>
-            </div>
-
-            <div className="divide-y divide-slate-100">
-              <Toggle
-                label="Two-Factor Authentication"
-                description="Enable an additional verification step for login."
-                field="twoFactor"
+              <label className="mb-2 block text-sm font-semibold text-slate-700">
+                Confirm New Password
+              </label>
+              <input
+                type="password"
+                autoComplete="new-password"
+                required
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-100"
               />
-              <Toggle
-                label="Automatic Logout"
-                description="Automatically log out after inactivity."
-                field="autoLogout"
-              />
-            </div>
+              <p className="text-xs text-slate-500">You will be signed out after the password changes.</p>
+              {passwordError && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">{passwordError}</p>}
+              <button type="submit" className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white hover:bg-blue-700">
+                Update Password
+              </button>
+            </form>
           </>
         );
 
@@ -429,6 +468,8 @@ function Settings() {
 
   return (
     <div className="min-h-screen bg-[#f5f7fc] p-4 sm:p-6 lg:p-8">
+      {error && <p role="alert" className="mb-5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+      {loading && <p className="mb-5 rounded-xl bg-white p-3 text-sm text-slate-500">Loading settings…</p>}
       {/* Header */}
       <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>

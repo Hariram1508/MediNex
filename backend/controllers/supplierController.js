@@ -1,16 +1,20 @@
 
 import Supplier from '../models/supplier.js'
+import PurchaseOrder from '../models/PurchaseOrder.js'
+import { searchRegex } from '../utils/searchRegex.js'
+import { pickFields } from '../utils/pickFields.js'
 
 export const getSuppliers = async (req, res, next) => {
   try {
-    const search = req.query.search || ''
-    const suppliers = await Supplier.find({
+    const search = searchRegex(req.query.search)
+    const query = search ? {
       $or: [
-        { name: { $regex: search, $options: 'i' } },
-        { company: { $regex: search, $options: 'i' } },
-        { phone: { $regex: search, $options: 'i' } }
+        { name: search },
+        { company: search },
+        { phone: search }
       ]
-    }).sort({ createdAt: -1 })
+    } : {}
+    const suppliers = await Supplier.find(query).sort({ createdAt: -1 })
 
     res.json({ success: true, count: suppliers.length, data: suppliers })
   } catch (error) {
@@ -29,8 +33,12 @@ export const createSupplier = async (req, res, next) => {
 
 export const updateSupplier = async (req, res, next) => {
   try {
+    const updates = pickFields(req.body, [
+      'name', 'contactPerson', 'phone', 'email', 'address',
+      'company', 'gst', 'category', 'status'
+    ])
     const supplier = await Supplier.findByIdAndUpdate(
-      req.params.id, req.body, { new: true, runValidators: true }
+      req.params.id, { $set: updates }, { new: true, runValidators: true }
     )
     if (!supplier) return res.status(404).json({ message: 'Supplier not found' })
     res.json({ success: true, data: supplier })
@@ -41,6 +49,14 @@ export const updateSupplier = async (req, res, next) => {
 
 export const deleteSupplier = async (req, res, next) => {
   try {
+    const hasOrders = await PurchaseOrder.exists({ supplier: req.params.id })
+    if (hasOrders) {
+      return res.status(409).json({
+        success: false,
+        message: 'Suppliers with purchase history cannot be deleted. Mark the supplier inactive instead.'
+      })
+    }
+
     const supplier = await Supplier.findByIdAndDelete(req.params.id)
     if (!supplier) return res.status(404).json({ message: 'Supplier not found' })
     res.json({ success: true, message: 'Supplier deleted' })

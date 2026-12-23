@@ -8,6 +8,8 @@ const supplierSchema = new mongoose.Schema({
   email: { type: String, lowercase: true, default: '' },
   address: { type: String, default: '' },
   company: { type: String, default: '' },
+  gst: { type: String, default: '', trim: true },
+  category: { type: String, default: 'Medicine Distributor', trim: true },
   status: {
     type: String,
     enum: ['Active', 'Inactive'],
