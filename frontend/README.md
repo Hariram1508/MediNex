@@ -15,7 +15,7 @@ npm ci
 npm run dev
 ```
 
-Open <http://localhost:5173>. Vite proxies `/api` requests to `http://localhost:5000` in development. The API base URL defaults to `/api`; set `VITE_API_URL` at build time when the frontend must use a different API origin.
+Open <http://localhost:5173>. Vite proxies `/api` requests to `http://127.0.0.1:5000` in development. Leave `VITE_API_URL` unset or set it to `/api` for local development; set it to the full backend URL only for deployments where the backend allows the frontend origin.
 
 ## Vercel deployment
 

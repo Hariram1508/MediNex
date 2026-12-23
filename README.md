@@ -33,11 +33,17 @@ MediNex is a pharmacy administration app for managing medicines, stock, patients
    npm run dev
    ```
 
-4. Open <http://localhost:5173>. During development, Vite proxies `/api` requests to the backend at `http://localhost:5000`.
+4. Open <http://localhost:5173>. During development, Vite proxies `/api` requests to the backend at `http://127.0.0.1:5000`.
 
-There is no public admin registration. Provision an admin account before signing in; see [DEPLOYMENT.md](./DEPLOYMENT.md#admin-authentication) for the secure PowerShell instructions. Admin passwords must be at least 12 characters.
-Email: c
-Password: admin123-yv40UhZPCPBBfeUw
+## Admin login
+
+There are no default login credentials or public registration. Create an admin account before signing in by following the [secure PowerShell setup](./DEPLOYMENT.md#admin-authentication).
+
+- The email address you enter as **Admin email** is your login ID.
+- Choose a password of at least 12 characters when prompted.
+- Keep the credentials private; do not add them to this README or commit them to source control.
+- To replace the existing admin login and remove other admin accounts while keeping medicines, patients, and sales, follow [Reset admin login](./DEPLOYMENT.md#reset-admin-login).
+
 ## Checks
 
 Run these commands from their respective directories:

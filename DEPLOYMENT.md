@@ -22,6 +22,25 @@
 - The browser keeps the access token in session storage; closing the tab ends that browser session. Login is rate-limited.
 - Keep `backend/.env` out of source control. Start from `backend/.env.example` and set a unique production `JWT_SECRET`, production `MONGO_URI`, and the frontend origin in `CLIENT_URL`.
 
+## Reset admin login
+
+Run this from the backend directory after configuring `MONGO_URI`. It creates or updates the admin for the email you enter, removes other admin accounts, and leaves pharmacy records untouched. Existing sessions for removed accounts stop working.
+
+```powershell
+$env:ADMIN_EMAIL = Read-Host "New admin email"
+$securePassword = Read-Host "New admin password" -AsSecureString
+$passwordPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
+try {
+  $env:ADMIN_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordPointer)
+  npm run reset-admin
+} finally {
+  [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordPointer)
+  Remove-Item Env:ADMIN_EMAIL, Env:ADMIN_PASSWORD -ErrorAction SilentlyContinue
+}
+```
+
+Use the email and password entered above to sign in. Passwords must contain at least 12 characters.
+
 ## Reports
 
 `GET /api/reports?period=7d|30d|90d|12m` returns completed sales and inventory aggregates from MongoDB. The sales table and CSV contain at most the latest 100 completed sales in the selected period.
