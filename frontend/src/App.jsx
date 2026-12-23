@@ -1,13 +1,3 @@
-import { useEffect, useState } from 'react'
-import {
-  Activity, AlertTriangle, ArrowUpRight, Bell, Boxes,
-  ChartNoAxesCombined, ChevronDown, FileText, LayoutDashboard,
-  LogOut, Menu, Package, Pill, Search, Settings, ShoppingCart,
-  Truck, Users, X
-} from 'lucide-react'
-import {
-  Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis
-} from 'recharts'
 import Medicines from './components/Medicines'
 import Sales from './components/Sales'
 import Patients from './components/Patients'
@@ -18,6 +8,17 @@ import Login from './pages/Login'
 import Reports from './pages/Reports'
 import SettingsPage from './pages/Settings'
 import api from './services/api'
+import{ useEffect, useState } from 'react'
+import {
+  Activity, AlertTriangle, ArrowUpRight, Bell, Boxes,
+  ChartNoAxesCombined, ChevronDown, FileText, LayoutDashboard,
+  LogOut, Menu, Package, Pill, Search, Settings, ShoppingCart,
+  Truck, Users, X
+} from 'lucide-react'
+import {
+  Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis
+} from 'recharts'
+
 
 const navigation = [
   { name: 'Dashboard', icon: LayoutDashboard },
