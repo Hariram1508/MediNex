@@ -35,11 +35,11 @@ export const createSale = async (req, res, next) => {
     } = req.body
 
     if (!Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ message: 'Add at least one sale item' })
+      return res.status(400).json({ success: false, message: 'Add at least one sale item' })
     }
 
     if (patient && !mongoose.isValidObjectId(patient)) {
-      return res.status(400).json({ message: 'Invalid patient ID' })
+      return res.status(400).json({ success: false, message: 'Invalid patient ID' })
     }
     if (
       typeof customerName !== 'string' ||
@@ -47,10 +47,10 @@ export const createSale = async (req, res, next) => {
       typeof customerPhone !== 'string' ||
       customerPhone.trim().length > 20
     ) {
-      return res.status(400).json({ message: 'Invalid customer details' })
+      return res.status(400).json({ success: false, message: 'Invalid customer details' })
     }
     if (patient && !await Patient.exists({ _id: patient })) {
-      return res.status(404).json({ message: 'Patient not found' })
+      return res.status(404).json({ success: false, message: 'Patient not found' })
     }
 
     let sale
@@ -149,7 +149,7 @@ export const createSale = async (req, res, next) => {
     }
 
     if (errors[error.message]) {
-      return res.status(400).json({ message: errors[error.message] })
+      return res.status(400).json({ success: false, message: errors[error.message] })
     }
 
     next(error)
@@ -161,10 +161,11 @@ export const createSale = async (req, res, next) => {
 export const deleteSale = async (req, res, next) => {
   try {
     const sale = await Sale.findById(req.params.id)
-    if (!sale) return res.status(404).json({ message: 'Sale not found' })
+    if (!sale) return res.status(404).json({ success: false, message: 'Sale not found' })
 
     if (sale.status === 'Completed') {
       return res.status(400).json({
+        success: false,
         message: 'Completed sales cannot be deleted. Use a controlled refund process.'
       })
     }

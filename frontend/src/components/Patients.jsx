@@ -22,12 +22,16 @@ const emptyForm = {
   status: 'Active'
 }
 
-const formatDate = (date) =>
-  new Date(date).toLocaleDateString('en-IN', {
+const formatDate = (date) => {
+  if (!date) return 'Not available'
+  const parsed = new Date(date)
+  if (Number.isNaN(parsed.getTime())) return 'Not available'
+  return parsed.toLocaleDateString('en-IN', {
     day: '2-digit',
     month: 'short',
     year: 'numeric'
   })
+}
 
 function StatCard({ title, value, note, icon: Icon, color }) {
   return (
@@ -53,6 +57,7 @@ function PatientModal({ patient, onClose, onSave }) {
     patient ? { ...patient } : { ...emptyForm }
   )
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
 
   const update = (field, value) => {
     setForm((previous) => ({
@@ -62,7 +67,7 @@ function PatientModal({ patient, onClose, onSave }) {
     setError('')
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
 
     if (!form.name.trim()) {
@@ -88,10 +93,17 @@ function PatientModal({ patient, onClose, onSave }) {
       return
     }
 
-    onSave({
-      ...form,
-      age: Number(form.age)
-    })
+    setSaving(true)
+    try {
+      await onSave({
+        ...form,
+        age: Number(form.age)
+      })
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setSaving(false)
+    }
   }
 
   const inputClass =
@@ -283,10 +295,11 @@ function PatientModal({ patient, onClose, onSave }) {
             </button>
             <button
               type="submit"
-              className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-700"
+              disabled={saving}
+              className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-700 disabled:opacity-60"
             >
               <Save size={17} />
-              {patient ? 'Update Patient' : 'Save Patient'}
+              {saving ? 'Saving…' : patient ? 'Update Patient' : 'Save Patient'}
             </button>
           </div>
         </form>
@@ -392,7 +405,7 @@ function PatientDetails({ patient, onClose, onEdit }) {
   )
 }
 
-export default function Patients() {
+export default function Patients({ search: globalSearch = '' }) {
   const [patients, setPatients] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -432,7 +445,7 @@ export default function Patients() {
 
   const filteredPatients = useMemo(() => {
     return patients.filter((patient) => {
-      const term = search.toLowerCase()
+      const term = `${globalSearch} ${search}`.trim().toLowerCase()
 
       const matchesSearch =
         `${patient.name} ${patient.id} ${patient.phone} ${patient.email}`
@@ -447,7 +460,7 @@ export default function Patients() {
 
       return matchesSearch && matchesStatus && matchesGender
     })
-  }, [patients, search, statusFilter, genderFilter])
+  }, [patients, globalSearch, search, statusFilter, genderFilter])
 
   const openAdd = () => {
     setEditingPatient(null)
@@ -461,24 +474,20 @@ export default function Patients() {
   }
 
   const savePatient = async (form) => {
-    try {
-      const request = editingPatient
-        ? api.put(`/patients/${editingPatient.id}`, patientToApi(form))
-        : api.post('/patients', patientToApi(form))
-      const { data } = await request
-      const saved = patientFromApi(data.data)
-      setPatients(previous => editingPatient
-        ? previous.map(patient => patient.id === saved.id ? saved : patient)
-        : [saved, ...previous])
-      setError('')
-      setMessage(editingPatient
-        ? 'Patient information updated successfully.'
-        : 'New patient registered successfully.')
-      setModalOpen(false)
-      setEditingPatient(null)
-    } catch (requestError) {
-      setError(requestError.message)
-    }
+    const request = editingPatient
+      ? api.put(`/patients/${editingPatient.id}`, patientToApi(form))
+      : api.post('/patients', patientToApi(form))
+    const { data } = await request
+    const saved = patientFromApi(data.data)
+    setPatients(previous => editingPatient
+      ? previous.map(patient => patient.id === saved.id ? saved : patient)
+      : [saved, ...previous])
+    setError('')
+    setMessage(editingPatient
+      ? 'Patient information updated successfully.'
+      : 'New patient registered successfully.')
+    setModalOpen(false)
+    setEditingPatient(null)
   }
 
   const confirmDelete = async () => {
@@ -512,9 +521,6 @@ export default function Patients() {
           </p>
         </div>
 
-        {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
-        {loading && <p className="rounded-xl bg-white p-4 text-sm text-slate-500">Loading patients…</p>}
-
         <button
           onClick={openAdd}
           className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700"
@@ -523,6 +529,9 @@ export default function Patients() {
           Add New Patient
         </button>
       </div>
+
+      {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+      {loading && <p className="rounded-xl bg-white p-4 text-sm text-slate-500">Loading patients…</p>}
 
       {/* SUCCESS MESSAGE */}
       {message && (

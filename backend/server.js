@@ -34,7 +34,12 @@ const allowedOrigins = (process.env.CLIENT_URL || '')
   .map(url => url.trim())
   .filter(Boolean)
 if (process.env.NODE_ENV !== 'production') {
-  allowedOrigins.push('http://localhost:5173', 'http://127.0.0.1:5173')
+  allowedOrigins.push(
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'http://localhost:4173',
+    'http://127.0.0.1:4173'
+  )
 }
 
 app.use(helmet())

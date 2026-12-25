@@ -2,17 +2,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import api from '../services/api'
 import {
-  medicineFromApi, patientFromApi, prescriptionFromApi
+  localToday, medicineFromApi, patientFromApi, prescriptionFromApi
 } from '../services/records'
 import {
   FileText, Plus, Search, Eye, Pencil, Trash2, X,
   Printer, User, Pill, Clock, CheckCircle2, AlertCircle, Save
 } from 'lucide-react'
 
-const emptyForm = {
+const getEmptyForm = () => ({
   patientId: '',
   doctor: '',
-  date: new Date().toISOString().slice(0, 10),
+  date: localToday(),
   validUntil: '',
   diagnosis: '',
   medicines: [
@@ -26,7 +26,7 @@ const emptyForm = {
   ],
   notes: '',
   status: 'Pending'
-}
+})
 
 const dateFormat = (date) => {
   if (!date) return 'Not specified'
@@ -81,10 +81,11 @@ function PrescriptionModal({ prescription, patients, medicines, onClose, onSave 
     prescription ? {
       ...prescription,
       medicines: prescription.medicines.map(m => ({ ...m }))
-    } : { ...emptyForm, medicines: [{ ...emptyForm.medicines[0] }] }
+    } : getEmptyForm()
   )
 
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
 
   const update = (field, value) => {
     setForm(previous => ({ ...previous, [field]: value }))
@@ -118,7 +119,7 @@ function PrescriptionModal({ prescription, patients, medicines, onClose, onSave 
     }))
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
 
     if (!form.patientId) {
@@ -155,7 +156,14 @@ function PrescriptionModal({ prescription, patients, medicines, onClose, onSave 
       return
     }
 
-    onSave(form)
+    setSaving(true)
+    try {
+      await onSave(form)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setSaving(false)
+    }
   }
 
   const inputClass =
@@ -295,9 +303,6 @@ function PrescriptionModal({ prescription, patients, medicines, onClose, onSave 
                       placeholder="Medicine name"
                       className={inputClass}
                     />
-                    <datalist id="prescription-medicines">
-                      {medicines.map(medicine => <option key={medicine.id} value={medicine.name} />)}
-                    </datalist>
                   </div>
 
                   <div>
@@ -345,6 +350,10 @@ function PrescriptionModal({ prescription, patients, medicines, onClose, onSave 
             ))}
           </div>
 
+          <datalist id="prescription-medicines">
+            {medicines.map(medicine => <option key={medicine.id} value={medicine.name} />)}
+          </datalist>
+
           <div className="mt-5">
             <label className={labelClass}>Additional Notes</label>
             <textarea
@@ -379,9 +388,9 @@ function PrescriptionModal({ prescription, patients, medicines, onClose, onSave 
             <button type="button" onClick={onClose} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600 hover:bg-slate-50">
               Cancel
             </button>
-            <button type="submit" className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700">
+            <button type="submit" disabled={saving} className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60">
               <Save size={17} />
-              {prescription ? 'Update Prescription' : 'Save Prescription'}
+              {saving ? 'Saving…' : prescription ? 'Update Prescription' : 'Save Prescription'}
             </button>
           </div>
         </form>
@@ -480,7 +489,7 @@ function PrescriptionDetails({ prescription, patients, onClose, onPrint }) {
   )
 }
 
-export default function Prescriptions() {
+export default function Prescriptions({ search: globalSearch = '' }) {
   const [prescriptions, setPrescriptions] = useState([])
   const [patients, setPatients] = useState([])
   const [medicines, setMedicines] = useState([])
@@ -527,7 +536,7 @@ export default function Prescriptions() {
   }), [prescriptions])
 
   const filtered = useMemo(() => {
-    const term = search.toLowerCase()
+    const term = `${globalSearch} ${search}`.trim().toLowerCase()
 
     return prescriptions.filter(p => {
       const matchesSearch =
@@ -539,7 +548,7 @@ export default function Prescriptions() {
 
       return matchesSearch && matchesStatus
     })
-  }, [prescriptions, search, statusFilter])
+  }, [prescriptions, globalSearch, search, statusFilter])
 
   const openAdd = () => {
     setEditing(null)
@@ -573,24 +582,20 @@ export default function Prescriptions() {
       }))
     }
 
-    try {
-      const request = editing
-        ? api.put(`/prescriptions/${editing.id}`, payload)
-        : api.post('/prescriptions', payload)
-      const { data } = await request
-      const saved = prescriptionFromApi(data.data)
-      setPrescriptions(previous => editing
-        ? previous.map(item => item.id === saved.id ? saved : item)
-        : [saved, ...previous])
-      setError('')
-      setMessage(editing
-        ? 'Prescription updated successfully.'
-        : 'Prescription created successfully.')
-      setModalOpen(false)
-      setEditing(null)
-    } catch (requestError) {
-      setError(requestError.message)
-    }
+    const request = editing
+      ? api.put(`/prescriptions/${editing.id}`, payload)
+      : api.post('/prescriptions', payload)
+    const { data } = await request
+    const saved = prescriptionFromApi(data.data)
+    setPrescriptions(previous => editing
+      ? previous.map(item => item.id === saved.id ? saved : item)
+      : [saved, ...previous])
+    setError('')
+    setMessage(editing
+      ? 'Prescription updated successfully.'
+      : 'Prescription created successfully.')
+    setModalOpen(false)
+    setEditing(null)
   }
 
   const confirmDelete = async () => {
@@ -686,9 +691,6 @@ export default function Prescriptions() {
           </p>
         </div>
 
-        {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
-        {loading && <p className="rounded-xl bg-white p-4 text-sm text-slate-500">Loading prescriptions…</p>}
-
         <button
           onClick={openAdd}
           className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700"
@@ -696,6 +698,9 @@ export default function Prescriptions() {
           <Plus size={18} /> New Prescription
         </button>
       </div>
+
+      {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+      {loading && <p className="rounded-xl bg-white p-4 text-sm text-slate-500">Loading prescriptions…</p>}
 
       {message && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-700">

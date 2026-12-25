@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import api from '../services/api'
 import {
-  purchaseOrderFromApi, supplierFromApi, supplierToApi
+  localToday, purchaseOrderFromApi, supplierFromApi, supplierToApi
 } from '../services/records'
 import {
   Building2, Users, ShoppingCart, Wallet, Plus, Search, X,
@@ -21,14 +21,14 @@ const emptySupplier = {
   status: 'Active'
 }
 
-const emptyOrder = {
+const getEmptyOrder = () => ({
   supplierId: '',
-  date: new Date().toISOString().slice(0, 10),
+  date: localToday(),
   deliveryDate: '',
   items: [{ name: '', quantity: 1, price: 0 }],
   payment: 'Pending',
   status: 'Ordered'
-}
+})
 
 const money = value =>
   `₹${Number(value || 0).toLocaleString('en-IN')}`
@@ -82,13 +82,14 @@ function Badge({ value }) {
 function SupplierModal({ supplier, onClose, onSave }) {
   const [form, setForm] = useState(supplier ? { ...supplier } : { ...emptySupplier })
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
 
   const update = (key, value) => {
     setForm(old => ({ ...old, [key]: value }))
     setError('')
   }
 
-  const submit = event => {
+  const submit = async event => {
     event.preventDefault()
 
     if (!form.company.trim() || !form.contact.trim() || !form.phone.trim() || !form.address.trim()) {
@@ -106,7 +107,14 @@ function SupplierModal({ supplier, onClose, onSave }) {
       return
     }
 
-    onSave(form)
+    setSaving(true)
+    try {
+      await onSave(form)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setSaving(false)
+    }
   }
 
   const field = (label, key, placeholder, type = 'text') => (
@@ -163,8 +171,8 @@ function SupplierModal({ supplier, onClose, onSave }) {
 
           <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
             <button type="button" onClick={onClose} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600">Cancel</button>
-            <button className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700">
-              <Save size={17} /> Save Supplier
+            <button disabled={saving} className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60">
+              <Save size={17} /> {saving ? 'Saving…' : 'Save Supplier'}
             </button>
           </div>
         </form>
@@ -174,8 +182,9 @@ function SupplierModal({ supplier, onClose, onSave }) {
 }
 
 function OrderModal({ suppliers, onClose, onSave }) {
-  const [form, setForm] = useState({ ...emptyOrder, items: [{ ...emptyOrder.items[0] }] })
+  const [form, setForm] = useState(getEmptyOrder)
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
 
   const update = (key, value) => {
     setForm(old => ({ ...old, [key]: value }))
@@ -201,7 +210,7 @@ function OrderModal({ suppliers, onClose, onSave }) {
   const total = form.items.reduce((sum, item) =>
     sum + Number(item.quantity || 0) * Number(item.price || 0), 0)
 
-  const submit = event => {
+  const submit = async event => {
     event.preventDefault()
 
     if (!form.supplierId) {
@@ -220,11 +229,18 @@ function OrderModal({ suppliers, onClose, onSave }) {
       return
     }
 
-    onSave({ ...form, items: form.items.map(item => ({
-      ...item,
-      quantity: Number(item.quantity),
-      price: Number(item.price)
-    })), total })
+    setSaving(true)
+    try {
+      await onSave({ ...form, items: form.items.map(item => ({
+        ...item,
+        quantity: Number(item.quantity),
+        price: Number(item.price)
+      })), total })
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -314,7 +330,7 @@ function OrderModal({ suppliers, onClose, onSave }) {
 
           <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
             <button type="button" onClick={onClose} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600">Cancel</button>
-            <button className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white"><Save size={17} /> Save Purchase Order</button>
+            <button disabled={saving} className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-60"><Save size={17} /> {saving ? 'Saving…' : 'Save Purchase Order'}</button>
           </div>
         </form>
       </div>
@@ -386,7 +402,7 @@ function SupplierDetails({ supplier, orders, onClose }) {
   )
 }
 
-export default function Suppliers() {
+export default function Suppliers({ search: globalSearch = '' }) {
   const [suppliers, setSuppliers] = useState([])
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
@@ -434,47 +450,39 @@ export default function Suppliers() {
   }), [suppliers, orders])
 
   const filtered = useMemo(() => suppliers.filter(s => {
-    const term = search.toLowerCase()
+    const term = `${globalSearch} ${search}`.trim().toLowerCase()
     const match = `${s.id} ${s.company} ${s.contact} ${s.phone} ${s.email}`.toLowerCase().includes(term)
     return match && (statusFilter === 'All' || s.status === statusFilter)
-  }), [suppliers, search, statusFilter])
+  }), [suppliers, globalSearch, search, statusFilter])
 
   const saveSupplier = async form => {
-    try {
-      const request = editing
-        ? api.put(`/suppliers/${editing.id}`, supplierToApi(form))
-        : api.post('/suppliers', supplierToApi(form))
-      const { data } = await request
-      const saved = supplierFromApi(data.data)
-      setSuppliers(old => editing
-        ? old.map(item => item.id === saved.id ? saved : item)
-        : [saved, ...old])
-      setError('')
-      setSupplierModal(false)
-      setEditing(null)
-      notify(editing ? 'Supplier updated successfully.' : 'Supplier registered successfully.')
-    } catch (requestError) {
-      setError(requestError.message)
-    }
+    const request = editing
+      ? api.put(`/suppliers/${editing.id}`, supplierToApi(form))
+      : api.post('/suppliers', supplierToApi(form))
+    const { data } = await request
+    const saved = supplierFromApi(data.data)
+    setSuppliers(old => editing
+      ? old.map(item => item.id === saved.id ? saved : item)
+      : [saved, ...old])
+    setError('')
+    setSupplierModal(false)
+    setEditing(null)
+    notify(editing ? 'Supplier updated successfully.' : 'Supplier registered successfully.')
   }
 
   const saveOrder = async form => {
-    try {
-      const { data } = await api.post('/purchase-orders', {
-        supplier: form.supplierId,
-        date: form.date,
-        deliveryDate: form.deliveryDate,
-        items: form.items,
-        payment: form.payment,
-        status: form.status
-      })
-      setOrders(old => [purchaseOrderFromApi(data.data), ...old])
-      setError('')
-      setOrderModal(false)
-      notify('Purchase order created successfully.')
-    } catch (requestError) {
-      setError(requestError.message)
-    }
+    const { data } = await api.post('/purchase-orders', {
+      supplier: form.supplierId,
+      date: form.date,
+      deliveryDate: form.deliveryDate,
+      items: form.items,
+      payment: form.payment,
+      status: form.status
+    })
+    setOrders(old => [purchaseOrderFromApi(data.data), ...old])
+    setError('')
+    setOrderModal(false)
+    notify('Purchase order created successfully.')
   }
 
   const deleteSupplier = async () => {

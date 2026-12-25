@@ -1,6 +1,40 @@
 const idOf = (record) => record._id || record.id
 const dateOnly = (value) => value ? new Date(value).toISOString().slice(0, 10) : ''
 
+export const localToday = () => {
+  const now = new Date()
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 10)
+}
+
+export const medicineCategories = [
+  'Pain Relief',
+  'Fever',
+  'Antibiotics',
+  'Healthcare',
+  'Allergy',
+  'Vitamins',
+  'Digestive',
+  'Tablet',
+  'Capsule',
+  'Syrup',
+  'Liquid',
+  'Injection',
+  'Powder',
+  'Supplement',
+  'Other'
+]
+
+export const medicineUnits = [
+  'Units',
+  'Strips',
+  'Boxes',
+  'Packets',
+  'Bottles',
+  'Packs'
+]
+
 const ageFromBirthDate = (dateOfBirth) => {
   if (!dateOfBirth) return ''
   const birth = new Date(dateOfBirth)
@@ -28,18 +62,18 @@ export const medicineToApi = (medicine) => ({
   category: medicine.category,
   batch: medicine.batch,
   supplier: medicine.supplier || '',
-  quantity: Number(medicine.stock),
-  minimum: Number(medicine.threshold),
+  quantity: Number(medicine.stock ?? medicine.quantity ?? 0),
+  minimum: Number(medicine.threshold ?? medicine.minimum ?? 10),
   unit: medicine.unit || 'Units',
   price: Number(medicine.price),
-  taxRate: Number(medicine.gst ?? 5),
+  taxRate: Number(medicine.gst ?? medicine.taxRate ?? 5),
   expiry: medicine.expiry
 })
 
 export const patientFromApi = (patient) => ({
   ...patient,
   id: idOf(patient),
-  age: patient.age || ageFromBirthDate(patient.dateOfBirth),
+  age: patient.age ?? ageFromBirthDate(patient.dateOfBirth),
   registered: dateOnly(patient.createdAt)
 })
 

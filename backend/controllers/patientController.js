@@ -21,9 +21,14 @@ export const getPatients = async (req, res, next) => {
   }
 }
 
+const patientCreateFields = [
+  'name', 'age', 'dateOfBirth', 'gender', 'phone', 'email', 'address',
+  'bloodGroup', 'allergies', 'medicalHistory', 'status', 'notes'
+]
+
 export const createPatient = async (req, res, next) => {
   try {
-    const patient = await Patient.create(req.body)
+    const patient = await Patient.create(pickFields(req.body, patientCreateFields))
     res.status(201).json({ success: true, data: patient })
   } catch (error) {
     next(error)
@@ -39,7 +44,7 @@ export const updatePatient = async (req, res, next) => {
     const patient = await Patient.findByIdAndUpdate(
       req.params.id, { $set: updates }, { new: true, runValidators: true }
     )
-    if (!patient) return res.status(404).json({ message: 'Patient not found' })
+    if (!patient) return res.status(404).json({ success: false, message: 'Patient not found' })
     res.json({ success: true, data: patient })
   } catch (error) {
     next(error)
@@ -49,7 +54,7 @@ export const updatePatient = async (req, res, next) => {
 export const deletePatient = async (req, res, next) => {
   try {
     const patient = await Patient.findByIdAndDelete(req.params.id)
-    if (!patient) return res.status(404).json({ message: 'Patient not found' })
+    if (!patient) return res.status(404).json({ success: false, message: 'Patient not found' })
     res.json({ success: true, message: 'Patient deleted' })
   } catch (error) {
     next(error)

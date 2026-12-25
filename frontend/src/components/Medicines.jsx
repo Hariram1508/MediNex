@@ -1,7 +1,13 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import api from '../services/api'
-import { medicineFromApi, medicineToApi } from '../services/records'
+import {
+  localToday,
+  medicineCategories,
+  medicineFromApi,
+  medicineToApi,
+  medicineUnits
+} from '../services/records'
 import {
   Plus, Search, Pill, Package, AlertTriangle,
   CalendarClock, Pencil, Trash2, X, Filter,
@@ -18,20 +24,11 @@ const emptyForm = {
   price: '',
   stock: '',
   threshold: '20',
+  unit: 'Units',
+  gst: '5',
   expiry: '',
   supplier: ''
 }
-
-const categories = [
-  'Pain Relief',
-  'Fever',
-  'Antibiotics',
-  'Healthcare',
-  'Allergy',
-  'Vitamins',
-  'Digestive',
-  'Other'
-]
 
 const getStatus = (medicine) => {
   if (medicine.stock <= 0) return 'Out of Stock'
@@ -75,13 +72,22 @@ function MedicineModal({ medicine, onClose, onSave }) {
     medicine ? { ...medicine } : { ...emptyForm }
   )
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const categoryOptions = form.category && !medicineCategories.includes(form.category)
+    ? [form.category, ...medicineCategories]
+    : medicineCategories
+
+  const unitOptions = form.unit && !medicineUnits.includes(form.unit)
+    ? [form.unit, ...medicineUnits]
+    : medicineUnits
 
   const update = (field, value) => {
     setForm((previous) => ({ ...previous, [field]: value }))
     setError('')
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
 
     if (
@@ -101,25 +107,35 @@ function MedicineModal({ medicine, onClose, onSave }) {
       form.stock === '' ||
       Number(form.price) <= 0 ||
       Number(form.stock) < 0 ||
-      Number(form.threshold) < 0
+      Number(form.threshold) < 0 ||
+      Number(form.gst) < 0 ||
+      Number(form.gst) > 100
     ) {
-      setError('Enter valid price and stock values.')
+      setError('Enter valid price, stock, and GST (0–100) values.')
       return
     }
 
-    const today = new Date().toISOString().split('T')[0]
+    const today = localToday()
 
-    if (form.expiry < today) {
+    if (!medicine && form.expiry < today) {
       setError('Expiry date cannot be in the past.')
       return
     }
 
-    onSave({
-      ...form,
-      price: Number(form.price),
-      stock: Number(form.stock),
-      threshold: Number(form.threshold)
-    })
+    setSaving(true)
+    try {
+      await onSave({
+        ...form,
+        price: Number(form.price),
+        stock: Number(form.stock),
+        threshold: Number(form.threshold),
+        gst: Number(form.gst ?? 5)
+      })
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setSaving(false)
+    }
   }
 
   const inputClass =
@@ -189,7 +205,7 @@ function MedicineModal({ medicine, onClose, onSave }) {
                 value={form.category}
                 onChange={(e) => update('category', e.target.value)}
               >
-                {categories.map((category) => (
+                {categoryOptions.map((category) => (
                   <option key={category}>{category}</option>
                 ))}
               </select>
@@ -265,6 +281,36 @@ function MedicineModal({ medicine, onClose, onSave }) {
 
             <div>
               <label className="text-sm font-semibold text-slate-700">
+                Stock Unit
+              </label>
+              <select
+                className={inputClass}
+                value={form.unit || 'Units'}
+                onChange={(e) => update('unit', e.target.value)}
+              >
+                {unitOptions.map((unit) => (
+                  <option key={unit}>{unit}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="text-sm font-semibold text-slate-700">
+                GST (%)
+              </label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                className={inputClass}
+                value={form.gst ?? 5}
+                onChange={(e) => update('gst', e.target.value)}
+              />
+            </div>
+
+            <div>
+              <label className="text-sm font-semibold text-slate-700">
                 Expiry Date *
               </label>
               <input
@@ -275,7 +321,7 @@ function MedicineModal({ medicine, onClose, onSave }) {
               />
             </div>
 
-            <div className="sm:col-span-2">
+            <div>
               <label className="text-sm font-semibold text-slate-700">
                 Supplier *
               </label>
@@ -307,10 +353,11 @@ function MedicineModal({ medicine, onClose, onSave }) {
 
             <button
               type="submit"
-              className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-700"
+              disabled={saving}
+              className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-700 disabled:opacity-60"
             >
               <CheckCircle2 size={17} />
-              {medicine ? 'Update Medicine' : 'Save Medicine'}
+              {saving ? 'Saving…' : medicine ? 'Update Medicine' : 'Save Medicine'}
             </button>
           </div>
         </form>
@@ -383,8 +430,7 @@ export default function Medicines({ search = '' }) {
   const outOfStock = items.filter((item) => item.stock <= 0).length
 
   const expiringSoon = items.filter((item) => {
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
+    const today = new Date(`${localToday()}T00:00:00`)
 
     const expiry = new Date(`${item.expiry}T00:00:00`)
     const difference = Math.ceil(
@@ -405,21 +451,17 @@ export default function Medicines({ search = '' }) {
   }
 
   const saveMedicine = async (data) => {
-    try {
-      const request = editingMedicine
-        ? api.put(`/medicines/${editingMedicine.id}`, medicineToApi(data))
-        : api.post('/medicines', medicineToApi(data))
-      const { data: response } = await request
-      const saved = medicineFromApi(response.data)
-      setItems(previous => editingMedicine
-        ? previous.map(item => item.id === saved.id ? saved : item)
-        : [saved, ...previous])
-      setError('')
-      setModalOpen(false)
-      setEditingMedicine(null)
-    } catch (requestError) {
-      setError(requestError.message)
-    }
+    const request = editingMedicine
+      ? api.put(`/medicines/${editingMedicine.id}`, medicineToApi(data))
+      : api.post('/medicines', medicineToApi(data))
+    const { data: response } = await request
+    const saved = medicineFromApi(response.data)
+    setItems(previous => editingMedicine
+      ? previous.map(item => item.id === saved.id ? saved : item)
+      : [saved, ...previous])
+    setError('')
+    setModalOpen(false)
+    setEditingMedicine(null)
   }
 
   const deleteMedicine = async () => {
@@ -456,9 +498,6 @@ export default function Medicines({ search = '' }) {
           </p>
         </div>
 
-        {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
-        {loading && <p className="rounded-xl bg-white p-4 text-sm text-slate-500">Loading medicines…</p>}
-
         <button
           onClick={openAddModal}
           className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:-translate-y-0.5 hover:bg-blue-700"
@@ -467,6 +506,9 @@ export default function Medicines({ search = '' }) {
           Add Medicine
         </button>
       </div>
+
+      {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+      {loading && <p className="rounded-xl bg-white p-4 text-sm text-slate-500">Loading medicines…</p>}
 
       {/* SUMMARY CARDS */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -556,7 +598,7 @@ export default function Medicines({ search = '' }) {
               className="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 pr-9 text-sm outline-none focus:border-blue-400"
             >
               <option>All Categories</option>
-              {categories.map((category) => (
+              {medicineCategories.map((category) => (
                 <option key={category}>{category}</option>
               ))}
             </select>
@@ -633,7 +675,7 @@ export default function Medicines({ search = '' }) {
                 filteredItems.map((medicine) => {
                   const status = getStatus(medicine)
                   const expired =
-                    medicine.expiry < new Date().toISOString().split('T')[0]
+                    medicine.expiry < localToday()
 
                   return (
                     <tr

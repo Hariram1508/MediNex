@@ -1,7 +1,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import api from '../services/api'
-import { medicineFromApi, saleFromApi } from '../services/records'
+import { localToday, medicineFromApi, saleFromApi } from '../services/records'
 import {
   Search, Plus, Minus, Trash2, ShoppingCart, Pill,
   Receipt, IndianRupee, User, Phone, CreditCard,
@@ -15,8 +15,6 @@ const money = (amount) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
   })}`
-
-const today = () => new Date().toISOString().split('T')[0]
 
 function SummaryCard({ title, value, icon: Icon, color, note }) {
   return (
@@ -108,8 +106,8 @@ function InvoiceModal({ invoice, onClose }) {
               </tr>
             </thead>
             <tbody>
-              {invoice.cart.map((item) => (
-                <tr key={item.id} className="border-b border-slate-100">
+              {invoice.cart.map((item, index) => (
+                <tr key={item.id || index} className="border-b border-slate-100">
                   <td className="py-3 font-semibold text-slate-800">{item.name}</td>
                   <td className="py-3 text-center">{item.quantity}</td>
                   <td className="py-3 text-right">{money(item.price)}</td>
@@ -171,12 +169,13 @@ function PlusIcon() {
   return <Plus size={29} strokeWidth={3} />
 }
 
-export default function Sales() {
+export default function Sales({ search: globalSearch = '' }) {
   const [products, setProducts] = useState([])
   const [cart, setCart] = useState([])
   const [sales, setSales] = useState([])
 
   const [loading, setLoading] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('All')
   const [customer, setCustomer] = useState('')
@@ -213,11 +212,14 @@ export default function Sales() {
     ...new Set(products.map((product) => product.category))
   ]
 
+  const currentDate = localToday()
+
   const filteredProducts = products.filter((product) => {
+    const term = `${globalSearch} ${search}`.trim().toLowerCase()
     const matchesSearch =
       `${product.name} ${product.category} ${product.batch}`
         .toLowerCase()
-        .includes(search.toLowerCase())
+        .includes(term)
 
     const matchesCategory =
       category === 'All' || product.category === category
@@ -247,6 +249,11 @@ export default function Sales() {
   const total = subtotal - discountAmount + tax
 
   const addToCart = (product) => {
+    if (product.expiry && product.expiry < currentDate) {
+      setError(`${product.name} is expired and cannot be sold.`)
+      return
+    }
+
     if (product.stock <= 0) {
       setError(`${product.name} is out of stock.`)
       return
@@ -339,6 +346,7 @@ export default function Sales() {
       return
     }
 
+    setSubmitting(true)
     try {
       const { data } = await api.post('/sales', {
         customerName: customer.trim(),
@@ -366,17 +374,20 @@ export default function Sales() {
       setError('')
     } catch (requestError) {
       setError(requestError.message)
+    } finally {
+      setSubmitting(false)
     }
   }
 
-  const filteredSales = sales.filter((sale) =>
-    `${sale.id} ${sale.customer} ${sale.phone}`
+  const filteredSales = sales.filter((sale) => {
+    const term = `${globalSearch} ${historySearch}`.trim().toLowerCase()
+    return `${sale.id} ${sale.customer} ${sale.phone}`
       .toLowerCase()
-      .includes(historySearch.toLowerCase())
-  )
+      .includes(term)
+  })
 
   const todaySales = sales.filter(
-    (sale) => sale.date.slice(0, 10) === today()
+    (sale) => sale.date.slice(0, 10) === currentDate
   )
 
   const todayRevenue = todaySales.reduce(
@@ -537,7 +548,8 @@ export default function Sales() {
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               {filteredProducts.map((product) => {
                 const inCart = cart.find((item) => item.id === product.id)
-                const unavailable = product.stock <= 0
+                const expired = Boolean(product.expiry && product.expiry < currentDate)
+                const unavailable = product.stock <= 0 || expired
 
                 return (
                   <div
@@ -573,7 +585,7 @@ export default function Sales() {
                         <p className={`mt-1 text-xs font-semibold ${
                           unavailable ? 'text-rose-600' : 'text-emerald-600'
                         }`}>
-                          {unavailable ? 'Out of stock' : `${product.stock} available`}
+                          {expired ? 'Expired' : product.stock <= 0 ? 'Out of stock' : `${product.stock} available`}
                         </p>
                       </div>
                       <button
@@ -785,11 +797,11 @@ export default function Sales() {
 
               <button
                 onClick={completeSale}
-                disabled={cart.length === 0}
+                disabled={cart.length === 0 || submitting}
                 className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
               >
                 <CheckCircle2 size={19} />
-                Complete Sale
+                {submitting ? 'Processing Sale…' : 'Complete Sale'}
                 <ArrowRight size={17} />
               </button>
 
@@ -832,7 +844,8 @@ export default function Sales() {
                   <th className="px-4 py-4">Items</th>
                   <th className="px-4 py-4">Payment</th>
                   <th className="px-4 py-4">Total</th>
-                  <th className="px-5 py-4">Status</th>
+                  <th className="px-4 py-4">Status</th>
+                  <th className="px-5 py-4 text-right">Invoice</th>
                 </tr>
               </thead>
               <tbody>
@@ -858,17 +871,27 @@ export default function Sales() {
                     <td className="px-4 py-4 font-extrabold text-slate-900">
                       {money(sale.total)}
                     </td>
-                    <td className="px-5 py-4">
+                    <td className="px-4 py-4">
                       <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">
                         {sale.status}
                       </span>
+                    </td>
+                    <td className="px-5 py-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() => setInvoice(sale)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100"
+                      >
+                        <Printer size={14} />
+                        View
+                      </button>
                     </td>
                   </tr>
                 ))}
 
                 {filteredSales.length === 0 && (
                   <tr>
-                    <td colSpan="7" className="py-14 text-center text-sm text-slate-400">
+                    <td colSpan="8" className="py-14 text-center text-sm text-slate-400">
                       No sales transactions found.
                     </td>
                   </tr>

@@ -8,7 +8,8 @@ import Login from './pages/Login'
 import Reports from './pages/Reports'
 import SettingsPage from './pages/Settings'
 import api from './services/api'
-import{ useEffect, useState } from 'react'
+import { localToday, medicineFromApi } from './services/records'
+import { useEffect, useState } from 'react'
 import {
   Activity, AlertTriangle, ArrowUpRight, Bell, Boxes,
   ChartNoAxesCombined, ChevronDown, FileText, LayoutDashboard,
@@ -136,7 +137,7 @@ function Dashboard({ admin, onNavigate }) {
                 </defs>
                 <CartesianGrid stroke="#eef2f7" strokeDasharray="4 4" vertical={false} />
                 <XAxis dataKey="label" axisLine={false} tickLine={false} />
-                <YAxis axisLine={false} tickLine={false} tickFormatter={value => `₹${value / 1000}k`} />
+                <YAxis axisLine={false} tickLine={false} tickFormatter={value => value >= 1000 ? `₹${(value / 1000).toFixed(value % 1000 === 0 ? 0 : 1)}k` : `₹${value}`} />
                 <Tooltip formatter={value => money(value)} />
                 <Area type="monotone" dataKey="revenue" stroke="#2563eb" strokeWidth={3} fill="url(#dashboardRevenue)" />
               </AreaChart>
@@ -222,6 +223,42 @@ export default function App() {
   )
   const [loginLoading, setLoginLoading] = useState(false)
   const [loginError, setLoginError] = useState('')
+  const [alertsOpen, setAlertsOpen] = useState(false)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [alerts, setAlerts] = useState([])
+
+  useEffect(() => {
+    if (!admin) return
+    let active = true
+    api.get('/medicines')
+      .then(({ data }) => {
+        if (!active) return
+        const today = new Date(`${localToday()}T00:00:00`)
+        const meds = data.data.map(medicineFromApi)
+        const nextAlerts = []
+        for (const med of meds) {
+          if (med.stock <= 0) {
+            nextAlerts.push({ id: `out-${med.id}`, title: `${med.name} is out of stock`, page: 'Inventory', tone: 'rose' })
+          } else if (med.stock <= med.threshold) {
+            nextAlerts.push({ id: `low-${med.id}`, title: `${med.name} low stock (${med.stock} left)`, page: 'Inventory', tone: 'amber' })
+          }
+          if (med.expiry) {
+            const expiry = new Date(`${med.expiry}T00:00:00`)
+            const diffDays = Math.ceil((expiry - today) / (1000 * 60 * 60 * 24))
+            if (diffDays < 0) {
+              nextAlerts.push({ id: `exp-${med.id}`, title: `${med.name} (${med.batch}) has expired`, page: 'Medicines', tone: 'rose' })
+            } else if (diffDays <= 90) {
+              nextAlerts.push({ id: `soon-${med.id}`, title: `${med.name} expires in ${diffDays}d`, page: 'Medicines', tone: 'amber' })
+            }
+          }
+        }
+        setAlerts(nextAlerts.slice(0, 8))
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [admin, active])
 
   useEffect(() => {
     if (!sessionStorage.getItem('accessToken')) return
@@ -260,6 +297,8 @@ export default function App() {
   const navigate = page => {
     setActive(page)
     setSidebarOpen(false)
+    setAlertsOpen(false)
+    setProfileOpen(false)
     setSearch('')
   }
 
@@ -301,28 +340,86 @@ export default function App() {
             <button aria-label="Open navigation" onClick={() => setSidebarOpen(true)} className="rounded-lg p-2 text-slate-700 hover:bg-slate-100 lg:hidden"><Menu size={23} /></button>
             <div className="flex max-w-xl flex-1 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3">
               <Search size={19} className="shrink-0 text-slate-400" />
-              <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search medicines or patients..." className="w-full min-w-0 bg-transparent text-sm outline-none" />
+              <input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search medicines, patients, prescriptions, or suppliers..." className="w-full min-w-0 bg-transparent text-sm outline-none" />
               {search && <button aria-label="Clear search" onClick={() => setSearch('')} className="text-slate-500"><X size={16} /></button>}
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            <button aria-label="Notifications" className="relative rounded-xl p-2 text-slate-600 hover:bg-slate-100"><Bell size={21} /></button>
-            <div className="hidden items-center gap-3 sm:flex">
+          <div className="relative flex items-center gap-3">
+            <button
+              aria-label="Notifications"
+              aria-expanded={alertsOpen}
+              onClick={() => {
+                setAlertsOpen(open => !open)
+                setProfileOpen(false)
+              }}
+              className="relative rounded-xl p-2 text-slate-600 hover:bg-slate-100"
+            >
+              <Bell size={21} />
+              {alerts.length > 0 && (
+                <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500" />
+              )}
+            </button>
+
+            {alertsOpen && (
+              <div className="absolute right-0 top-14 z-50 w-80 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <p className="text-sm font-bold text-slate-800">Alerts ({alerts.length})</p>
+                  <button onClick={() => setAlertsOpen(false)} className="text-slate-400 hover:text-slate-600"><X size={16} /></button>
+                </div>
+                <div className="mt-2 max-h-64 space-y-2 overflow-y-auto">
+                  {alerts.length ? alerts.map(alert => (
+                    <button
+                      key={alert.id}
+                      onClick={() => navigate(alert.page)}
+                      className={`block w-full rounded-xl p-2.5 text-left text-xs font-semibold transition ${
+                        alert.tone === 'rose'
+                          ? 'bg-rose-50 text-rose-700 hover:bg-rose-100'
+                          : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
+                      }`}
+                    >
+                      {alert.title}
+                    </button>
+                  )) : (
+                    <p className="py-4 text-center text-xs text-slate-500">All stock and expiry levels look healthy.</p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setProfileOpen(open => !open)
+                setAlertsOpen(false)
+              }}
+              className="hidden items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-slate-100 sm:flex"
+            >
               <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 font-bold text-blue-700">{admin.email.charAt(0).toUpperCase()}</div>
-              <div className="hidden md:block"><p className="text-sm font-bold text-slate-800">{admin.email}</p><p className="text-xs text-slate-400">Administrator</p></div>
+              <div className="hidden text-left md:block"><p className="text-sm font-bold text-slate-800">{admin.email}</p><p className="text-xs text-slate-400">Administrator</p></div>
               <ChevronDown size={16} className="text-slate-400" />
-            </div>
+            </button>
+
+            {profileOpen && (
+              <div className="absolute right-0 top-14 z-50 w-48 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
+                <button onClick={() => navigate('Settings')} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-slate-700 hover:bg-slate-100">
+                  <Settings size={16} /> Settings
+                </button>
+                <button onClick={handleLogout} className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold text-rose-600 hover:bg-rose-50">
+                  <LogOut size={16} /> Logout
+                </button>
+              </div>
+            )}
           </div>
         </header>
 
         <div className="mx-auto max-w-[1700px] space-y-6 p-4 md:p-7">
           {active === 'Dashboard' ? <Dashboard admin={admin} onNavigate={navigate} />
             : active === 'Medicines' ? <Medicines search={search} />
-              : active === 'Sales' ? <Sales />
-                : active === 'Patients' ? <Patients />
-                  : active === 'Prescriptions' ? <Prescriptions />
-                    : active === 'Inventory' ? <Inventory />
-                      : active === 'Suppliers' ? <Suppliers />
+              : active === 'Sales' ? <Sales search={search} />
+                : active === 'Patients' ? <Patients search={search} />
+                  : active === 'Prescriptions' ? <Prescriptions search={search} />
+                    : active === 'Inventory' ? <Inventory search={search} />
+                      : active === 'Suppliers' ? <Suppliers search={search} />
                         : active === 'Reports' ? <Reports />
                           : <SettingsPage admin={admin} onLogout={handleLogout} />}
           <footer className="py-2 text-center text-xs text-slate-400">© {new Date().getFullYear()} PharmaPro Management System.</footer>

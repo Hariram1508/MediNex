@@ -17,18 +17,29 @@ export const getPrescriptions = async (req, res, next) => {
   }
 }
 
+const prescriptionFields = [
+  'patient', 'doctor', 'date', 'validUntil', 'diagnosis',
+  'medicines', 'notes', 'status'
+]
+
 export const createPrescription = async (req, res, next) => {
   try {
-    if (!mongoose.isValidObjectId(req.body.patient)) {
-      return res.status(400).json({ message: 'Valid patient ID is required' })
+    const payload = pickFields(req.body, prescriptionFields)
+
+    if (!mongoose.isValidObjectId(payload.patient)) {
+      return res.status(400).json({ success: false, message: 'Valid patient ID is required' })
     }
 
-    const patient = await Patient.findById(req.body.patient)
+    if (payload.date && payload.validUntil && new Date(payload.validUntil) < new Date(payload.date)) {
+      return res.status(400).json({ success: false, message: 'Validity date cannot be before prescription date.' })
+    }
+
+    const patient = await Patient.findById(payload.patient)
     if (!patient) {
-      return res.status(404).json({ message: 'Patient not found' })
+      return res.status(404).json({ success: false, message: 'Patient not found' })
     }
 
-    const prescription = await Prescription.create(req.body)
+    const prescription = await Prescription.create(payload)
 
     const result = await prescription.populate([
       { path: 'patient', select: 'name phone' },
@@ -43,26 +54,29 @@ export const createPrescription = async (req, res, next) => {
 
 export const updatePrescription = async (req, res, next) => {
   try {
-    const updates = pickFields(req.body, [
-      'patient', 'doctor', 'date', 'validUntil', 'diagnosis',
-      'medicines', 'notes', 'status'
-    ])
+    const updates = pickFields(req.body, prescriptionFields)
     if (updates.patient !== undefined) {
       if (!mongoose.isValidObjectId(updates.patient)) {
-        return res.status(400).json({ message: 'Valid patient ID is required' })
+        return res.status(400).json({ success: false, message: 'Valid patient ID is required' })
       }
       const patient = await Patient.exists({ _id: updates.patient })
-      if (!patient) return res.status(404).json({ message: 'Patient not found' })
+      if (!patient) return res.status(404).json({ success: false, message: 'Patient not found' })
+    }
+
+    if (updates.date && updates.validUntil && new Date(updates.validUntil) < new Date(updates.date)) {
+      return res.status(400).json({ success: false, message: 'Validity date cannot be before prescription date.' })
     }
 
     const prescription = await Prescription.findByIdAndUpdate(
       req.params.id,
       { $set: updates },
       { new: true, runValidators: true }
-    ).populate('patient', 'name phone')
+    )
+      .populate('patient', 'name phone')
+      .populate('medicines.medicine', 'name batch')
 
     if (!prescription) {
-      return res.status(404).json({ message: 'Prescription not found' })
+      return res.status(404).json({ success: false, message: 'Prescription not found' })
     }
 
     res.json({ success: true, data: prescription })
@@ -75,7 +89,7 @@ export const deletePrescription = async (req, res, next) => {
   try {
     const prescription = await Prescription.findByIdAndDelete(req.params.id)
     if (!prescription) {
-      return res.status(404).json({ message: 'Prescription not found' })
+      return res.status(404).json({ success: false, message: 'Prescription not found' })
     }
 
     res.json({ success: true, message: 'Prescription deleted' })

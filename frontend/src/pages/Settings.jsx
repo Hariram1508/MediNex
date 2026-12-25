@@ -43,10 +43,72 @@ const menuItems = [
   { id: "preferences", label: "Preferences", icon: Palette },
 ];
 
+function InputField({ label, icon: Icon, value, field, type = "text", onChange }) {
+  return (
+    <div>
+      <label className="mb-2 block text-sm font-semibold text-slate-700">
+        {label}
+      </label>
+      <div className="relative">
+        {Icon && (
+          <Icon
+            size={17}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+          />
+        )}
+        <input
+          type={type}
+          value={value}
+          onChange={(e) => onChange(field, e.target.value)}
+          className={`w-full rounded-xl border border-slate-200 bg-white py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100 ${
+            Icon ? "pl-10 pr-4" : "px-4"
+          }`}
+        />
+      </div>
+    </div>
+  );
+}
+
+function Toggle({ label, description, field, checked, onToggle }) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-b border-slate-100 py-5 last:border-0">
+      <div>
+        <h4 className="text-sm font-semibold text-slate-800">{label}</h4>
+        <p className="mt-1 text-xs text-slate-500">{description}</p>
+      </div>
+      <button
+        type="button"
+        onClick={() => onToggle(field, !checked)}
+        aria-label={`Toggle ${label}`}
+        aria-pressed={checked}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+          checked ? "bg-blue-600" : "bg-slate-300"
+        }`}
+      >
+        <span
+          className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition ${
+            checked ? "left-6" : "left-1"
+          }`}
+        />
+      </button>
+    </div>
+  );
+}
+
+function SectionHeader({ title, description }) {
+  return (
+    <div className="mb-7">
+      <h2 className="text-lg font-bold text-slate-800">{title}</h2>
+      <p className="mt-1 text-sm text-slate-500">{description}</p>
+    </div>
+  );
+}
+
 function Settings({ admin, onLogout }) {
   const [activeTab, setActiveTab] = useState("pharmacy");
   const [settings, setSettings] = useState(defaultSettings);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [password, setPassword] = useState("");
@@ -79,6 +141,7 @@ function Settings({ admin, onLogout }) {
   };
 
   const handleSave = async () => {
+    setSaving(true);
     try {
       const { data } = await api.put("/settings", settings);
       setSettings({ ...defaultSettings, ...data.data });
@@ -88,17 +151,24 @@ function Settings({ admin, onLogout }) {
     } catch (requestError) {
       setError(requestError.message);
       setSaved(false);
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleReset = async () => {
+    setSaving(true);
     try {
       const { data } = await api.put("/settings", defaultSettings);
       setSettings({ ...defaultSettings, ...data.data });
       setError("");
       setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
     } catch (requestError) {
       setError(requestError.message);
+      setSaved(false);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -128,61 +198,6 @@ function Settings({ admin, onLogout }) {
       setPasswordError(requestError.message);
     }
   };
-
-  const InputField = ({ label, icon: Icon, value, field, type = "text" }) => (
-    <div>
-      <label className="mb-2 block text-sm font-semibold text-slate-700">
-        {label}
-      </label>
-      <div className="relative">
-        {Icon && (
-          <Icon
-            size={17}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-          />
-        )}
-        <input
-          type={type}
-          value={value}
-          onChange={(e) => updateField(field, e.target.value)}
-          className={`w-full rounded-xl border border-slate-200 bg-white py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-100 ${
-            Icon ? "pl-10 pr-4" : "px-4"
-          }`}
-        />
-      </div>
-    </div>
-  );
-
-  const Toggle = ({ label, description, field }) => (
-    <div className="flex items-center justify-between gap-4 border-b border-slate-100 py-5 last:border-0">
-      <div>
-        <h4 className="text-sm font-semibold text-slate-800">{label}</h4>
-        <p className="mt-1 text-xs text-slate-500">{description}</p>
-      </div>
-      <button
-        type="button"
-        onClick={() => updateField(field, !settings[field])}
-        aria-label={`Toggle ${label}`}
-        aria-pressed={settings[field]}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-          settings[field] ? "bg-blue-600" : "bg-slate-300"
-        }`}
-      >
-        <span
-          className={`absolute top-1 h-4 w-4 rounded-full bg-white shadow transition ${
-            settings[field] ? "left-6" : "left-1"
-          }`}
-        />
-      </button>
-    </div>
-  );
-
-  const SectionHeader = ({ title, description }) => (
-    <div className="mb-7">
-      <h2 className="text-lg font-bold text-slate-800">{title}</h2>
-      <p className="mt-1 text-sm text-slate-500">{description}</p>
-    </div>
-  );
 
   const renderContent = () => {
     switch (activeTab) {
@@ -217,12 +232,14 @@ function Settings({ admin, onLogout }) {
                 icon={Store}
                 field="pharmacyName"
                 value={settings.pharmacyName}
+                onChange={updateField}
               />
               <InputField
                 label="License Number"
                 icon={Shield}
                 field="licenseNumber"
                 value={settings.licenseNumber}
+                onChange={updateField}
               />
               <InputField
                 label="Email Address"
@@ -230,12 +247,14 @@ function Settings({ admin, onLogout }) {
                 field="email"
                 value={settings.email}
                 type="email"
+                onChange={updateField}
               />
               <InputField
                 label="Phone Number"
                 icon={Phone}
                 field="phone"
                 value={settings.phone}
+                onChange={updateField}
               />
               <div className="md:col-span-2">
                 <InputField
@@ -243,6 +262,7 @@ function Settings({ admin, onLogout }) {
                   icon={MapPin}
                   field="address"
                   value={settings.address}
+                  onChange={updateField}
                 />
               </div>
             </div>
@@ -289,26 +309,36 @@ function Settings({ admin, onLogout }) {
                 label="Low Stock Alerts"
                 description="Get notified when medicine quantity is running low."
                 field="lowStockAlert"
+                checked={settings.lowStockAlert}
+                onToggle={updateField}
               />
               <Toggle
                 label="Expiry Alerts"
                 description="Receive alerts about medicines nearing expiry."
                 field="expiryAlert"
+                checked={settings.expiryAlert}
+                onToggle={updateField}
               />
               <Toggle
                 label="Email Notifications"
                 description="Receive important updates through email."
                 field="emailNotifications"
+                checked={settings.emailNotifications}
+                onToggle={updateField}
               />
               <Toggle
                 label="Sales Notifications"
                 description="Get notified whenever a new sale is completed."
                 field="salesNotifications"
+                checked={settings.salesNotifications}
+                onToggle={updateField}
               />
               <Toggle
                 label="Desktop Notifications"
                 description="Enable browser notifications on your device."
                 field="desktopNotifications"
+                checked={settings.desktopNotifications}
+                onToggle={updateField}
               />
             </div>
           </>
@@ -456,6 +486,8 @@ function Settings({ admin, onLogout }) {
                 label="Dark Mode Preference"
                 description="Save your preference for a dark application theme."
                 field="darkMode"
+                checked={settings.darkMode}
+                onToggle={updateField}
               />
             </div>
           </>
@@ -467,11 +499,11 @@ function Settings({ admin, onLogout }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#f5f7fc] p-4 sm:p-6 lg:p-8">
-      {error && <p role="alert" className="mb-5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
-      {loading && <p className="mb-5 rounded-xl bg-white p-3 text-sm text-slate-500">Loading settings…</p>}
+    <div className="space-y-6">
+      {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+      {loading && <p className="rounded-xl bg-white p-3 text-sm text-slate-500">Loading settings…</p>}
       {/* Header */}
-      <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <div className="mb-2 flex items-center gap-2 text-sm text-slate-400">
             <SettingsIcon size={15} />
@@ -489,10 +521,11 @@ function Settings({ admin, onLogout }) {
 
         <button
           onClick={handleSave}
-          className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-200 transition hover:bg-blue-700"
+          disabled={saving || loading}
+          className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-200 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <Save size={17} />
-          Save Changes
+          {saving ? "Saving…" : "Save Changes"}
         </button>
       </div>
 
@@ -549,17 +582,19 @@ function Settings({ admin, onLogout }) {
           <div className="mt-8 flex flex-col-reverse justify-between gap-3 border-t border-slate-100 pt-6 sm:flex-row sm:items-center">
             <button
               onClick={handleReset}
-              className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50"
+              disabled={saving || loading}
+              className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
             >
               Reset Settings
             </button>
 
             <button
               onClick={handleSave}
-              className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-700"
+              disabled={saving || loading}
+              className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Save size={17} />
-              Save Changes
+              {saving ? "Saving…" : "Save Changes"}
             </button>
           </div>
         </main>

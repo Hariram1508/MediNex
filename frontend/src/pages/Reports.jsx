@@ -251,7 +251,7 @@ export default function Reports() {
                 </defs>
                 <CartesianGrid stroke="#eef2f7" strokeDasharray="4 4" vertical={false} />
                 <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "#94a3b8", fontSize: 12 }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fill: "#94a3b8", fontSize: 12 }} tickFormatter={(value) => `₹${value / 1000}k`} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: "#94a3b8", fontSize: 12 }} tickFormatter={(value) => value >= 1000 ? `₹${(value / 1000).toFixed(value % 1000 === 0 ? 0 : 1)}k` : `₹${value}`} />
                 <Tooltip formatter={(value) => money(value)} />
                 <Area
                   type="monotone"

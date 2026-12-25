@@ -39,9 +39,14 @@ export const getMedicines = async (req, res, next) => {
   }
 }
 
+const medicineFields = [
+  'name', 'generic', 'brand', 'category', 'batch', 'supplier',
+  'quantity', 'minimum', 'unit', 'price', 'taxRate', 'expiry'
+]
+
 export const createMedicine = async (req, res, next) => {
   try {
-    const medicine = await Medicine.create(req.body)
+    const medicine = await Medicine.create(pickFields(req.body, medicineFields))
     res.status(201).json({ success: true, data: medicine })
   } catch (error) {
     next(error)
@@ -52,7 +57,7 @@ export const updateMedicine = async (req, res, next) => {
   try {
     const currentMedicine = await Medicine.findById(req.params.id)
     if (!currentMedicine) {
-      return res.status(404).json({ message: 'Medicine not found' })
+      return res.status(404).json({ success: false, message: 'Medicine not found' })
     }
 
     if (
@@ -60,6 +65,7 @@ export const updateMedicine = async (req, res, next) => {
       Number(req.body.quantity) !== currentMedicine.quantity
     ) {
       return res.status(400).json({
+        success: false,
         message: 'Use the inventory stock movement endpoint to change stock quantity.'
       })
     }
@@ -85,7 +91,7 @@ export const deleteMedicine = async (req, res, next) => {
     const medicine = await Medicine.findByIdAndDelete(req.params.id)
 
     if (!medicine) {
-      return res.status(404).json({ message: 'Medicine not found' })
+      return res.status(404).json({ success: false, message: 'Medicine not found' })
     }
 
     res.json({ success: true, message: 'Medicine deleted' })

@@ -2,7 +2,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import api from '../services/api'
 import {
-  medicineFromApi, medicineToApi, movementFromApi
+  localToday,
+  medicineCategories,
+  medicineFromApi,
+  medicineToApi,
+  medicineUnits,
+  movementFromApi
 } from '../services/records'
 import {
   Boxes, PackagePlus, PackageMinus, AlertTriangle, CalendarClock,
@@ -12,13 +17,16 @@ import {
 
 const emptyForm = {
   name: '',
+  generic: '',
+  brand: '',
   category: 'Tablet',
   batch: '',
   supplier: '',
   quantity: 0,
   minimum: 10,
   unit: 'Strips',
-  price: 0,
+  price: '',
+  gst: 5,
   expiry: ''
 }
 
@@ -66,41 +74,69 @@ function StatCard({ title, value, note, icon: Icon, color }) {
 function MedicineModal({ medicine, onClose, onSave }) {
   const [form, setForm] = useState(medicine ? { ...medicine } : { ...emptyForm })
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const categoryOptions = form.category && !medicineCategories.includes(form.category)
+    ? [form.category, ...medicineCategories]
+    : medicineCategories
+
+  const unitOptions = form.unit && !medicineUnits.includes(form.unit)
+    ? [form.unit, ...medicineUnits]
+    : medicineUnits
 
   const update = (key, value) => {
     setForm(old => ({ ...old, [key]: value }))
     setError('')
   }
 
-  const submit = event => {
+  const submit = async event => {
     event.preventDefault()
     if (!form.name.trim() || !form.batch.trim() || !form.supplier.trim()) {
       setError('Medicine name, batch number and supplier are required.')
       return
     }
-    if (Number(form.quantity) < 0 || Number(form.minimum) < 0 || Number(form.price) < 0) {
-      setError('Quantity, minimum stock and price cannot be negative.')
+    if (
+      form.price === '' ||
+      Number(form.price) <= 0 ||
+      Number(form.quantity) < 0 ||
+      Number(form.minimum) < 0 ||
+      Number(form.gst) < 0 ||
+      Number(form.gst) > 100
+    ) {
+      setError('Enter valid price (> 0), stock, minimum, and GST (0–100) values.')
       return
     }
     if (!form.expiry) {
       setError('Please enter the batch expiry date.')
       return
     }
-    onSave({
-      ...form,
-      quantity: Number(form.quantity),
-      minimum: Number(form.minimum),
-      price: Number(form.price)
-    })
+    setSaving(true)
+    try {
+      await onSave({
+        ...form,
+        quantity: Number(form.quantity),
+        stock: Number(form.quantity),
+        minimum: Number(form.minimum),
+        threshold: Number(form.minimum),
+        price: Number(form.price),
+        gst: Number(form.gst ?? 5)
+      })
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setSaving(false)
+    }
   }
 
   const field = (label, key, type = 'text', placeholder = '') => (
     <div>
       <label className="mb-1.5 block text-xs font-bold text-slate-600">{label}</label>
-      <input type={type} value={form[key]} placeholder={placeholder}
+      <input type={type} value={form[key] ?? ''} placeholder={placeholder}
         readOnly={key === 'quantity' && Boolean(medicine)}
-        onChange={e => update(key, type === 'number' ? Number(e.target.value) : e.target.value)}
-        min={type === 'number' ? 0 : undefined} className={inputStyle} />
+        onChange={e => update(key, e.target.value)}
+        min={type === 'number' ? 0 : undefined}
+        step={key === 'price' || key === 'gst' ? '0.01' : undefined}
+        className={inputStyle} />
     </div>
   )
 
@@ -118,10 +154,12 @@ function MedicineModal({ medicine, onClose, onSave }) {
         <form onSubmit={submit} className="space-y-4 p-5">
           <div className="grid gap-4 sm:grid-cols-2">
             {field('Medicine Name *', 'name', 'text', 'Enter medicine name')}
+            {field('Generic Name', 'generic', 'text', 'Generic composition')}
+            {field('Brand / Manufacturer', 'brand', 'text', 'Manufacturer / brand')}
             <div>
               <label className="mb-1.5 block text-xs font-bold text-slate-600">Category</label>
               <select value={form.category} onChange={e => update('category', e.target.value)} className={inputStyle}>
-                {['Tablet', 'Capsule', 'Syrup', 'Liquid', 'Injection', 'Powder', 'Supplement', 'Other'].map(x => <option key={x}>{x}</option>)}
+                {categoryOptions.map(x => <option key={x}>{x}</option>)}
               </select>
             </div>
             {field('Batch Number *', 'batch', 'text', 'Enter batch number')}
@@ -131,18 +169,19 @@ function MedicineModal({ medicine, onClose, onSave }) {
             <div>
               <label className="mb-1.5 block text-xs font-bold text-slate-600">Stock Unit</label>
               <select value={form.unit} onChange={e => update('unit', e.target.value)} className={inputStyle}>
-                {['Strips', 'Boxes', 'Packets', 'Bottles', 'Units', 'Packs'].map(x => <option key={x}>{x}</option>)}
+                {unitOptions.map(x => <option key={x}>{x}</option>)}
               </select>
             </div>
-            {field('Unit Price (₹)', 'price', 'number')}
+            {field('Unit Price (₹) *', 'price', 'number', '0.00')}
+            {field('GST (%)', 'gst', 'number', '5')}
             {field('Expiry Date *', 'expiry', 'date')}
           </div>
 
-          {error && <p className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-700">{error}</p>}
+          {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-700">{error}</p>}
 
           <div className="flex justify-end gap-3 border-t border-slate-100 pt-4">
             <button type="button" onClick={onClose} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600">Cancel</button>
-            <button className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700"><Save size={17} /> Save Medicine</button>
+            <button disabled={saving} className="flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60"><Save size={17} /> {saving ? 'Saving…' : 'Save Medicine'}</button>
           </div>
         </form>
       </div>
@@ -154,8 +193,9 @@ function StockMovementModal({ medicine, type, onClose, onSave }) {
   const [quantity, setQuantity] = useState(1)
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
 
-  const submit = event => {
+  const submit = async event => {
     event.preventDefault()
     if (!Number.isInteger(Number(quantity)) || Number(quantity) < 1) {
       setError('Enter a valid quantity of at least 1.')
@@ -169,7 +209,14 @@ function StockMovementModal({ medicine, type, onClose, onSave }) {
       setError('The resulting stock quantity is too large.')
       return
     }
-    onSave(Number(quantity), note)
+    setSaving(true)
+    try {
+      await onSave(Number(quantity), note)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -192,7 +239,7 @@ function StockMovementModal({ medicine, type, onClose, onSave }) {
         {error && <p className="mt-3 text-xs font-semibold text-rose-600">{error}</p>}
         <div className="mt-5 flex gap-3">
           <button type="button" onClick={onClose} className="flex-1 rounded-xl border border-slate-200 py-3 text-sm font-bold text-slate-600">Cancel</button>
-          <button className={`flex-1 rounded-xl py-3 text-sm font-bold text-white ${type === 'Stock In' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-orange-600 hover:bg-orange-700'}`}>Confirm {type}</button>
+          <button disabled={saving} className={`flex-1 rounded-xl py-3 text-sm font-bold text-white disabled:opacity-60 ${type === 'Stock In' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-orange-600 hover:bg-orange-700'}`}>{saving ? 'Saving…' : `Confirm ${type}`}</button>
         </div>
       </form>
     </div>
@@ -245,7 +292,7 @@ function DetailModal({ medicine, onClose }) {
   )
 }
 
-export default function Inventory() {
+export default function Inventory({ search: globalSearch = '' }) {
   const [items, setItems] = useState([])
   const [history, setHistory] = useState([])
   const [loading, setLoading] = useState(true)
@@ -295,8 +342,7 @@ export default function Inventory() {
   }, [])
 
   const stats = useMemo(() => {
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
+    const today = new Date(`${localToday()}T00:00:00`)
     const soonDate = new Date(today)
     soonDate.setDate(today.getDate() + 90)
     return {
@@ -312,11 +358,11 @@ export default function Inventory() {
   }, [items])
 
   const filtered = useMemo(() => items.filter(item => {
-    const term = search.toLowerCase()
-    const matches = `${item.name} ${item.id} ${item.batch} ${item.supplier}`.toLowerCase().includes(term)
+    const term = `${globalSearch} ${search}`.trim().toLowerCase()
+    const matches = `${item.name} ${item.id} ${item.batch} ${item.supplier} ${item.category}`.toLowerCase().includes(term)
     const status = getStockStatus(item)
     return matches && (filter === 'All' || filter === status)
-  }), [items, search, filter])
+  }), [items, globalSearch, search, filter])
 
   const notify = text => {
     setMessage(text)
@@ -324,39 +370,31 @@ export default function Inventory() {
   }
 
   const saveMedicine = async form => {
-    try {
-      const request = editing
-        ? api.put(`/medicines/${editing.id}`, medicineToApi(form))
-        : api.post('/medicines', medicineToApi(form))
-      const { data } = await request
-      const saved = medicineFromApi(data.data)
-      setItems(old => editing
-        ? old.map(item => item.id === saved.id ? saved : item)
-        : [saved, ...old])
-      setError('')
-      setModal(false)
-      setEditing(null)
-      notify(editing ? 'Medicine inventory details updated.' : 'Medicine added to inventory.')
-    } catch (requestError) {
-      setError(requestError.message)
-    }
+    const request = editing
+      ? api.put(`/medicines/${editing.id}`, medicineToApi(form))
+      : api.post('/medicines', medicineToApi(form))
+    const { data } = await request
+    const saved = medicineFromApi(data.data)
+    setItems(old => editing
+      ? old.map(item => item.id === saved.id ? saved : item)
+      : [saved, ...old])
+    setError('')
+    setModal(false)
+    setEditing(null)
+    notify(editing ? 'Medicine inventory details updated.' : 'Medicine added to inventory.')
   }
 
   const saveMovement = async (quantity, note) => {
     const { medicine, type } = movement
-    try {
-      await api.post('/inventory/movement', {
-        medicineId: medicine.id,
-        type,
-        quantity,
-        note
-      })
-      await loadInventory()
-      setMovement(null)
-      notify(`${type} recorded successfully.`)
-    } catch (requestError) {
-      setError(requestError.message)
-    }
+    await api.post('/inventory/movement', {
+      medicineId: medicine.id,
+      type,
+      quantity,
+      note
+    })
+    await loadInventory()
+    setMovement(null)
+    notify(`${type} recorded successfully.`)
   }
 
   const deleteMedicine = async () => {

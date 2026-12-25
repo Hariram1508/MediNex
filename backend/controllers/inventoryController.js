@@ -23,15 +23,15 @@ export const moveStock = async (req, res, next) => {
     const amount = Number(quantity)
 
     if (!mongoose.isValidObjectId(medicineId)) {
-      return res.status(400).json({ message: 'Invalid medicine ID' })
+      return res.status(400).json({ success: false, message: 'Invalid medicine ID' })
     }
 
     if (!['Stock In', 'Stock Out'].includes(type)) {
-      return res.status(400).json({ message: 'Invalid stock movement type' })
+      return res.status(400).json({ success: false, message: 'Invalid stock movement type' })
     }
 
     if (!Number.isInteger(amount) || amount < 1) {
-      return res.status(400).json({ message: 'Quantity must be a positive whole number' })
+      return res.status(400).json({ success: false, message: 'Quantity must be a positive whole number' })
     }
 
     let movement
@@ -61,7 +61,7 @@ export const moveStock = async (req, res, next) => {
         quantity: amount,
         previousQuantity,
         newQuantity,
-        note: note || ''
+        note: typeof note === 'string' ? note.trim().slice(0, 500) : ''
       }], { session })
 
       movement = created
@@ -70,10 +70,10 @@ export const moveStock = async (req, res, next) => {
     res.status(201).json({ success: true, data: movement })
   } catch (error) {
     if (error.message === 'MEDICINE_NOT_FOUND') {
-      return res.status(404).json({ message: 'Medicine not found' })
+      return res.status(404).json({ success: false, message: 'Medicine not found' })
     }
     if (error.message === 'INSUFFICIENT_STOCK') {
-      return res.status(400).json({ message: 'Insufficient available stock' })
+      return res.status(400).json({ success: false, message: 'Insufficient available stock' })
     }
     next(error)
   } finally {
