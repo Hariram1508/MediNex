@@ -38,7 +38,8 @@ MediNex is a pharmacy administration app for managing medicines, stock, patients
 The dashboard, medicines, inventory, sales, patients, prescriptions, suppliers, purchase orders, reports, and pharmacy settings are backed by the authenticated API and MongoDB. Check backend availability at <http://localhost:5000/healthz>.
 
 ## Admin login
-
+ Mail.id: admin@medinex.com
+ password: admin12345678
 There are no default login credentials or public registration. Create an admin account before signing in by following the [secure PowerShell setup](./DEPLOYMENT.md#admin-authentication).
 
 - The email address you enter as **Admin email** is your login ID.
