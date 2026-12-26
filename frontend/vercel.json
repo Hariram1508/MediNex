@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "https://medinex-tcih.onrender.com/api/$1"
+    }
+  ]
+}
