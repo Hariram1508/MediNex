@@ -31,7 +31,7 @@ if (process.env.TRUST_PROXY) {
 
 const allowedOrigins = (process.env.CLIENT_URL || '')
   .split(',')
-  .map(url => url.trim())
+  .map(url => url.trim().replace(/\/+$/, ''))
   .filter(Boolean)
 if (process.env.NODE_ENV !== 'production') {
   allowedOrigins.push(

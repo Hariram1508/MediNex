@@ -6,10 +6,10 @@ const passwordMinLength = 12
 
 export const login = async (req, res, next) => {
   try {
-    const email = typeof req.body.email === 'string'
+    const email = typeof req.body?.email === 'string'
       ? req.body.email.trim().toLowerCase()
       : ''
-    const password = typeof req.body.password === 'string'
+    const password = typeof req.body?.password === 'string'
       ? req.body.password
       : ''
 
@@ -51,10 +51,10 @@ export const login = async (req, res, next) => {
 
 export const changePassword = async (req, res, next) => {
   try {
-    const currentPassword = typeof req.body.currentPassword === 'string'
+    const currentPassword = typeof req.body?.currentPassword === 'string'
       ? req.body.currentPassword
       : ''
-    const newPassword = typeof req.body.newPassword === 'string'
+    const newPassword = typeof req.body?.newPassword === 'string'
       ? req.body.newPassword
       : ''
 

@@ -1,12 +1,21 @@
-
 import axios from 'axios'
 
+export const resolveApiBaseUrl = (rawUrl) => {
+  const value = typeof rawUrl === 'string' ? rawUrl.trim() : ''
+  if (!value) return '/api'
+
+  const cleaned = value.replace(/\/+$/, '')
+  if (!cleaned) return '/api'
+
+  return cleaned.endsWith('/api') ? cleaned : `${cleaned}/api`
+}
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: resolveApiBaseUrl(import.meta.env?.VITE_API_URL),
   headers: {
     'Content-Type': 'application/json'
   },
-  timeout: 15000
+  timeout: 45000
 })
 
 api.interceptors.request.use(config => {
