@@ -1,11 +1,16 @@
 import axios from 'axios'
 
 export const resolveApiBaseUrl = (rawUrl) => {
-  const value = typeof rawUrl === 'string' ? rawUrl.trim() : ''
+  let value = typeof rawUrl === 'string' ? rawUrl.trim() : ''
+  value = value.replace(/^(?:VITE_API_URL|API_URL)\s*=\s*/i, '').trim()
   if (!value) return '/api'
 
   const cleaned = value.replace(/\/+$/, '')
   if (!cleaned) return '/api'
+
+  if (!cleaned.startsWith('/') && !/^https?:\/\//i.test(cleaned)) {
+    return '/api'
+  }
 
   return cleaned.endsWith('/api') ? cleaned : `${cleaned}/api`
 }

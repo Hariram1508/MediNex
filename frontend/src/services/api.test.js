@@ -22,3 +22,14 @@ test('resolveApiBaseUrl appends /api when missing and strips trailing slashes', 
     'https://medinex-tcih.onrender.com/api'
   )
 })
+
+test('resolveApiBaseUrl strips accidental KEY= prefixes from env values', () => {
+  assert.equal(
+    resolveApiBaseUrl('API_URL=https://medinex-tcih.onrender.com'),
+    'https://medinex-tcih.onrender.com/api'
+  )
+  assert.equal(
+    resolveApiBaseUrl('VITE_API_URL=https://medinex-tcih.onrender.com/api'),
+    'https://medinex-tcih.onrender.com/api'
+  )
+})
